@@ -98,7 +98,7 @@ export function Designer() {
     if (e.key === 'Escape') return set({ tool: 'select', draft: null, selection: null });
   };
   const onViewKey = (e: KeyboardEvent) => {
-    if (view === 'list' || e.metaKey || e.ctrlKey) return;
+    if (view === 'list' || e.metaKey || e.ctrlKey || e.target instanceof HTMLInputElement) return; // the sun has its own arrow keys
     const d = e.shiftKey ? 0.01 : 0.1;
     const arrow = ({ ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, d], ArrowDown: [0, -d] } as Record<string, [number, number]>)[e.key];
     if (arrow) {

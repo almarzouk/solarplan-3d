@@ -25,3 +25,15 @@ test('a browser without 3D gets a picture of the house, and the planner still wo
   await expect(page.getByText('Dieser Browser kann keine 3D-Ansicht zeigen')).toBeHidden();
   await expect(page.getByRole('group', { name: 'Dach von oben, Norden ist oben' })).toBeVisible();
 });
+
+test('time and day of the sun change with the arrow keys', async ({ page }) => {
+  await page.goto('/planer');
+  const time = page.getByRole('slider', { name: 'Uhrzeit' });
+  await expect(time).toHaveAttribute('aria-valuetext', /^15:30/);
+  await time.press('ArrowRight');
+  await expect(time).toHaveAttribute('aria-valuetext', /^15:45/);
+  const day = page.getByRole('slider', { name: 'Tag' });
+  const before = await day.inputValue();
+  await day.press('ArrowRight');
+  await expect(day).not.toHaveValue(before);
+});
