@@ -111,7 +111,17 @@ LAST = [
     "Tietz",
     "Weiland",
 ]
-STREETS = ["Musterweg", "Beispielstraße", "Probeallee", "Sonnenhang", "Lindenprobe", "Modellgasse", "Testplatz", "Am Probefeld", "Mustergarten"]
+STREETS = [
+    "Musterweg",
+    "Beispielstraße",
+    "Probeallee",
+    "Sonnenhang",
+    "Lindenprobe",
+    "Modellgasse",
+    "Testplatz",
+    "Am Probefeld",
+    "Mustergarten",
+]
 # lat, lon, postcode and town, state
 PLACES = [
     (50.74, 7.10, "53111 Bonn", "NW"), (49.40, 8.68, "69115 Heidelberg", "BW"), (53.56, 10.00, "20095 Hamburg", "HH"), (52.52, 13.40, "10178 Berlin", "BE"),
