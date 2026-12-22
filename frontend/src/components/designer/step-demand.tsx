@@ -25,7 +25,8 @@ export function StepDemand({ config }: { config: Config }) {
   const first = config.tariffs.map((x) => x.valid_from).sort()[0];
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-7">
+      <h2 className="text-3xl font-extrabold">{t('Ihr Verbrauch', 'Your usage')}</h2>
       {home && (
         <Choice
           legend={t('Personen im Haushalt', 'People in the household')}
@@ -60,13 +61,13 @@ export function StepDemand({ config }: { config: Config }) {
         onChange={(annual_kwh) => set({ annual_kwh }, 'kwh')}
       />}
       {!home && source === 'hours' && (
-        <fieldset className="grid gap-3 rounded-xl border border-line p-3">
-          <legend className="px-1 text-sm font-semibold">{t('Betriebszeiten', 'Opening hours')}</legend>
-          <div className="flex flex-wrap gap-1.5">
+        <fieldset className="grid gap-4">
+          <legend className="mb-2 text-sm font-semibold">{t('Betriebszeiten', 'Opening hours')}</legend>
+          <div className="grid grid-cols-7 gap-1.5">
             {days.map((d, i) => {
               const on = demand.hours.weekdays.includes(i);
               return (
-                <button key={d} type="button" aria-pressed={on} onClick={() => set({ hours: { ...demand.hours, weekdays: on ? demand.hours.weekdays.filter((x) => x !== i) : [...demand.hours.weekdays, i].sort() } })} className="min-h-10 min-w-10 cursor-pointer rounded-lg border border-[#81949b] px-2 text-sm font-semibold aria-pressed:border-petrol-600 aria-pressed:bg-petrol-600 aria-pressed:text-white">
+                <button key={d} type="button" aria-pressed={on} onClick={() => set({ hours: { ...demand.hours, weekdays: on ? demand.hours.weekdays.filter((x) => x !== i) : [...demand.hours.weekdays, i].sort() } })} className="min-h-11 cursor-pointer rounded-xl bg-surface-2 text-sm font-semibold hover:bg-line aria-pressed:bg-ink aria-pressed:text-white">
                   {d}
                 </button>
               );
@@ -88,30 +89,34 @@ export function StepDemand({ config }: { config: Config }) {
         </fieldset>
       )}
 
-      <div className="grid gap-3">
-        <Check
-          label={t('Wärmepumpe', 'Heat pump')}
-          hint={t('Verbrauch folgt der Außentemperatur Ihres Standorts.', 'Its use follows the outdoor temperature at your location.')}
-          checked={!!demand.heat_pump}
-          onChange={(on) => set({ heat_pump: on ? { heat_kwh: home ? 12000 : 40000, seasonal_cop: 3.4 } : null })}
-        />
-        {demand.heat_pump && (
-          <div className="grid grid-cols-2 gap-3 pl-8">
-            <NumberField label={t('Wärmebedarf', 'Heat demand')} unit="kWh" min={1000} max={300000} step={500} value={demand.heat_pump.heat_kwh} onChange={(heat_kwh) => set({ heat_pump: { ...demand.heat_pump!, heat_kwh } }, 'heat')} />
-            <NumberField label={t('Jahresarbeitszahl', 'Seasonal COP')} min={2} max={6} step={0.1} value={demand.heat_pump.seasonal_cop} onChange={(seasonal_cop) => set({ heat_pump: { ...demand.heat_pump!, seasonal_cop } }, 'cop')} />
-          </div>
-        )}
-        <Check label={t('Elektroauto mit Wallbox', 'Electric car with wallbox')} checked={!!demand.car} onChange={(on) => set({ car: on ? { km_per_year: 12000, kwh_per_100km: 19, solar_led: true, home_by_day: false } : null })} />
-        {demand.car && (
-          <div className="grid gap-3 pl-8">
-            <div className="grid grid-cols-2 gap-3">
-              <NumberField label={t('Kilometer im Jahr', 'Kilometres per year')} unit="km" min={500} max={200000} step={500} value={demand.car.km_per_year} onChange={(km_per_year) => set({ car: { ...demand.car!, km_per_year } }, 'km')} />
-              <NumberField label={t('je 100 km', 'per 100 km')} unit="kWh" min={10} max={40} value={demand.car.kwh_per_100km} onChange={(kwh_per_100km) => set({ car: { ...demand.car!, kwh_per_100km } }, 'per100')} />
+      <div className="divide-y divide-line rounded-2xl bg-surface px-4 py-1.5">
+        <div className="py-1">
+          <Check
+            label={t('Wärmepumpe', 'Heat pump')}
+            hint={t('Verbrauch folgt der Außentemperatur Ihres Standorts.', 'Its use follows the outdoor temperature at your location.')}
+            checked={!!demand.heat_pump}
+            onChange={(on) => set({ heat_pump: on ? { heat_kwh: home ? 12000 : 40000, seasonal_cop: 3.4 } : null })}
+          />
+          {demand.heat_pump && (
+            <div className="grid grid-cols-2 gap-3 pt-2 pb-3">
+              <NumberField label={t('Wärmebedarf', 'Heat demand')} unit="kWh" min={1000} max={300000} step={500} value={demand.heat_pump.heat_kwh} onChange={(heat_kwh) => set({ heat_pump: { ...demand.heat_pump!, heat_kwh } }, 'heat')} />
+              <NumberField label={t('Jahresarbeitszahl', 'Seasonal COP')} min={2} max={6} step={0.1} value={demand.heat_pump.seasonal_cop} onChange={(seasonal_cop) => set({ heat_pump: { ...demand.heat_pump!, seasonal_cop } }, 'cop')} />
             </div>
-            <Check label={t('Lädt bevorzugt mit Solarstrom', 'Charges with solar power first')} checked={demand.car.solar_led} onChange={(solar_led) => set({ car: { ...demand.car!, solar_led } })} />
-            <Check label={t('Steht werktags tagsüber zu Hause', 'Parked at home on weekdays')} checked={demand.car.home_by_day} onChange={(home_by_day) => set({ car: { ...demand.car!, home_by_day } })} />
-          </div>
-        )}
+          )}
+        </div>
+        <div className="py-1">
+          <Check label={t('Elektroauto mit Wallbox', 'Electric car with wallbox')} checked={!!demand.car} onChange={(on) => set({ car: on ? { km_per_year: 12000, kwh_per_100km: 19, solar_led: true, home_by_day: false } : null })} />
+          {demand.car && (
+            <div className="grid gap-2 pt-2 pb-3">
+              <div className="grid grid-cols-2 gap-3">
+                <NumberField label={t('Kilometer im Jahr', 'Kilometres per year')} unit="km" min={500} max={200000} step={500} value={demand.car.km_per_year} onChange={(km_per_year) => set({ car: { ...demand.car!, km_per_year } }, 'km')} />
+                <NumberField label={t('je 100 km', 'per 100 km')} unit="kWh" min={10} max={40} value={demand.car.kwh_per_100km} onChange={(kwh_per_100km) => set({ car: { ...demand.car!, kwh_per_100km } }, 'per100')} />
+              </div>
+              <Check label={t('Lädt bevorzugt mit Solarstrom', 'Charges with solar power first')} checked={demand.car.solar_led} onChange={(solar_led) => set({ car: { ...demand.car!, solar_led } })} />
+              <Check label={t('Steht werktags tagsüber zu Hause', 'Parked at home on weekdays')} checked={demand.car.home_by_day} onChange={(home_by_day) => set({ car: { ...demand.car!, home_by_day } })} />
+            </div>
+          )}
+        </div>
       </div>
 
       <Slider
@@ -135,12 +140,14 @@ export function StepDemand({ config }: { config: Config }) {
           </Notice>
         )}
       </div>
-      <Check
-        label={t('Smart Meter und Steuerbox sind eingebaut', 'Smart meter and control box are installed')}
-        hint={t('Ohne sie darf die Anlage nur einen Teil ihrer Leistung einspeisen.', 'Without them, only part of the output may be fed in.')}
-        checked={design.controllable}
-        onChange={(controllable) => change((d) => ({ ...d, controllable }))}
-      />
+      <div className="rounded-2xl bg-surface px-4 py-1.5">
+        <Check
+          label={t('Smart Meter und Steuerbox sind eingebaut', 'Smart meter and control box are installed')}
+          hint={t('Ohne sie darf die Anlage nur einen Teil ihrer Leistung einspeisen.', 'Without them, only part of the output may be fed in.')}
+          checked={design.controllable}
+          onChange={(controllable) => change((d) => ({ ...d, controllable }))}
+        />
+      </div>
     </div>
   );
 }

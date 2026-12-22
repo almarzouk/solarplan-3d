@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useSave } from '@/components/team/use-save';
-import { Badge, Button, Card, ErrorNotice, Loading, SelectField } from '@/components/ui';
+import { Badge, Button, ErrorNotice, Loading, PageHead, SelectField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { date, num, pct } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
@@ -39,49 +39,68 @@ export default function Page() {
   const kind = { fixed: t('feste Vergütung', 'fixed payment'), market_value: t('Marktwert', 'market value'), direct: t('Direktvermarktung', 'direct marketing') };
   if (q.error) return <ErrorNotice error={q.error} retry={() => void q.refetch()} />;
   if (!q.data) return <Loading />;
+  const rates = (x: Tariff) =>
+    x.rules.segments
+      ? x.rules.segments.map((s) => ({
+          size: t(`unter ${num(s.below_kw, locale)} kW`, `below ${num(s.below_kw, locale)} kW`),
+          ct: s.kind === 'fixed' ? s.ct! : s.kind === 'market_value' ? s.market_value_ct! - (s.deduction_ct ?? 0) : s.reference_ct!,
+          kind: kind[s.kind],
+          cap: s.cap,
+        }))
+      : (x.rules.tiers ?? []).map((s) => ({ size: t(`bis ${num(s.to_kw, locale)} kW`, `up to ${num(s.to_kw, locale)} kW`), ct: s.ct, kind: kind.fixed, cap: x.rules.cap }));
   return (
     <>
-      <h1 className="mb-2 text-3xl font-bold">{t('Einspeiseregeln', 'Feed-in rules')}</h1>
-      <p className="mb-6 max-w-prose text-muted">{t('Das Datum der Inbetriebnahme entscheidet, welche Fassung gilt. Jedes Ergebnis speichert die verwendete Fassung.', 'The commissioning date decides which version applies. Every result stores the version it used.')}</p>
-      {!!error && <ErrorNotice error={error} />}
-      <div className="grid gap-4">
+      <PageHead title={t('Einspeiseregeln', 'Feed-in rules')} text={t('Das Datum der Inbetriebnahme entscheidet, welche Fassung gilt. Jedes Ergebnis speichert die verwendete Fassung.', 'The commissioning date decides which version applies. Every result stores the version it used.')} />
+      {!!error && <div className="mb-6"><ErrorNotice error={error} /></div>}
+      <ul className="border-b border-line">
         {q.data.map((x) => (
-          <Card key={x.code}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold">{x.name}</h2>
-                <p className="text-sm text-muted">{x.code}, {date(x.valid_from, locale)} – {date(x.valid_to, locale)}</p>
-              </div>
-              <span className="flex gap-2">
+          <li key={x.code} className="grid gap-x-12 gap-y-6 border-t border-line py-8 xl:grid-cols-[17rem_minmax(0,1fr)]">
+            <div>
+              <h2 className="text-xl leading-snug font-bold">{x.name}</h2>
+              <p className="mt-1 text-sm text-muted">
+                {date(x.valid_from, locale)} – {date(x.valid_to, locale)}
+                <br />
+                {x.code}
+              </p>
+              <p className="mt-3 flex flex-wrap gap-2">
                 <Badge tone={x.status === 'in_force' ? 'ok' : 'warn'}>{status[x.status]}</Badge>
                 {!x.is_active && <Badge>{t('abgeschaltet', 'switched off')}</Badge>}
-              </span>
+              </p>
             </div>
-            <ul className="tabular mt-3 grid gap-1 text-[0.95rem]">
-              {x.rules.tiers?.map((s) => <li key={s.to_kw}>{t('bis', 'up to')} {s.to_kw} kW: {num(s.ct, locale, 2)} ct/kWh{x.rules.cap ? t(`, Einspeisung bis ${pct(x.rules.cap, locale)}`, `, feed-in up to ${pct(x.rules.cap, locale)}`) : ''}</li>)}
-              {x.rules.segments?.map((s) => (
-                <li key={s.below_kw}>
-                  {t('unter', 'below')} {s.below_kw} kW: {kind[s.kind]}, {num(s.kind === 'fixed' ? s.ct! : s.kind === 'market_value' ? s.market_value_ct! - (s.deduction_ct ?? 0) : s.reference_ct!, locale, 2)} ct/kWh
-                  {s.cap ? t(`, Einspeisung bis ${pct(s.cap, locale)}`, `, feed-in up to ${pct(s.cap, locale)}`) : ''}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 max-w-prose text-sm text-muted">
-              {x.note} <a href={x.source_url} target="_blank" rel="noreferrer" className="text-petrol-700 underline">{t('Quelle', 'Source')}</a>
-            </p>
-            {user?.role === 'admin' && (
-              <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-4">
-                <div className="w-64">
-                  <SelectField label={t('Status', 'Status')} disabled={busy} value={x.status} onChange={(e) => void save(`/admin/tariffs/${x.code}`, 'PATCH', { status: e.target.value, is_active: x.is_active })}>
-                    {Object.entries(status).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                  </SelectField>
+            <div className="grid gap-5">
+              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {rates(x).map((r) => (
+                  <div key={r.size} className="rounded-2xl bg-surface p-4">
+                    <dt className="text-sm font-semibold">{r.size}</dt>
+                    <dd>
+                      <span className="mt-2 block">
+                        <span className="figure-type text-2xl">{num(r.ct, locale, 2)}</span> <span className="text-sm">ct/kWh</span>
+                      </span>
+                      <span className="mt-1 block text-sm text-muted">
+                        {r.kind}
+                        {r.cap ? t(`, höchstens ${pct(r.cap, locale)} der Leistung`, `, at most ${pct(r.cap, locale)} of the capacity`) : ''}
+                      </span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="max-w-prose text-sm text-muted">
+                {x.note} <a href={x.source_url} target="_blank" rel="noreferrer" className="link">{t('Quelle', 'Source')}</a>
+              </p>
+              {user?.role === 'admin' && (
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="w-full max-w-72">
+                    <SelectField label={t('Status', 'Status')} disabled={busy} value={x.status} onChange={(e) => void save(`/admin/tariffs/${x.code}`, 'PATCH', { status: e.target.value, is_active: x.is_active })}>
+                      {Object.entries(status).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </SelectField>
+                  </div>
+                  <Button variant="secondary" disabled={busy} onClick={() => void save(`/admin/tariffs/${x.code}`, 'PATCH', { status: x.status, is_active: !x.is_active })}>{x.is_active ? t('Abschalten', 'Switch off') : t('Einschalten', 'Switch on')}</Button>
                 </div>
-                <Button variant="secondary" disabled={busy} onClick={() => void save(`/admin/tariffs/${x.code}`, 'PATCH', { status: x.status, is_active: !x.is_active })}>{x.is_active ? t('Abschalten', 'Switch off') : t('Einschalten', 'Switch on')}</Button>
-              </div>
-            )}
-          </Card>
+              )}
+            </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </>
   );
 }

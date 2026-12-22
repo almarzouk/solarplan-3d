@@ -2,12 +2,13 @@
 
 import { Minus, Plus } from 'lucide-react';
 import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { num } from '@/lib/format';
 import { fits, footprint, planToUv, rectRing, round2, snap, toXyz, type Size } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
 import { clearRoof, dragTag, useDesigner } from '@/lib/store';
 import type { BuildingGeometry, Design, Face, Module, Vec2 } from '@/lib/types';
 
-export const Credit = ({ text }: { text: string }) => <p className="pointer-events-none absolute bottom-1 left-2 z-10 max-w-[70%] rounded bg-white/85 px-1.5 py-0.5 text-[11px] leading-tight text-ink">{text}</p>;
+export const Credit = ({ text }: { text: string }) => <p className="pointer-events-none absolute right-2 bottom-1 z-10 max-w-[70%] rounded bg-white/85 px-1.5 py-0.5 text-[11px] leading-tight text-ink">{text}</p>;
 
 interface Props {
   design: Design;
@@ -24,7 +25,7 @@ type Drag = { kind: 'modules' | 'roof_obstacle' | 'tree' | 'box' | 'corner' | 'p
 const path = (pts: Vec2[]) => pts.map(([x, y]) => `${x.toFixed(3)},${(-y).toFixed(3)}`).join(' ');
 
 export function TopView({ design, building, size, clearance, color, editOutline, onFace }: Props) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
   const moved = useRef(false);
@@ -104,7 +105,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
   const { aerial } = building;
 
   return (
-    <div className="absolute inset-0 bg-[#eef2ea]">
+    <div className="absolute inset-0 bg-[#dde6d1]">
       <svg
         ref={svg}
         className="size-full touch-none select-none"
@@ -122,15 +123,15 @@ export function TopView({ design, building, size, clearance, color, editOutline,
       >
         <defs>
           <pattern id="grid" width="1" height="1" patternUnits="userSpaceOnUse">
-            <path d="M1 0H0V1" fill="none" stroke="#d5dccf" strokeWidth={half / 700} />
+            <path d="M1 0H0V1" fill="none" stroke="#cbd6bd" strokeWidth={half / 700} />
           </pattern>
         </defs>
         <rect x={cx - half * 3} y={-cy - half * 3} width={half * 6} height={half * 6} fill="url(#grid)" />
         {aerial && <image href={aerial.url} x={-aerial.size / 2} y={-aerial.size / 2} width={aerial.size} height={aerial.size} transform={`rotate(${-aerial.rotation})`} preserveAspectRatio="none" />}
-        {!aerial && building.neighbours.flatMap((n, i) => n.roofs.map((r, k) => <polygon key={`${i}-${k}`} points={path(r.map((p): Vec2 => [p[0], p[1]]))} fill="#d9d9d4" stroke="#b5bab5" strokeWidth={half / 500} />))}
+        {!aerial && building.neighbours.flatMap((n, i) => n.roofs.map((r, k) => <polygon key={`${i}-${k}`} points={path(r.map((p): Vec2 => [p[0], p[1]]))} fill="#cfcfc7" stroke="#aeb2a8" strokeWidth={half / 500} />))}
         {design.boxes.map((b) => (
           <g key={b.id} transform={`translate(${b.x} ${-b.y}) rotate(${-b.rot})`} style={{ cursor: grab ? 'move' : undefined }} onPointerDown={(e) => { if (!grab) return; set({ selection: { type: 'box', id: b.id } }); start(e, { kind: 'box', ids: [b.id], before: [b] }); }}>
-            <rect x={-b.w / 2} y={-b.d / 2} width={b.w} height={b.d} fill={selection?.type === 'box' && selection.id === b.id ? '#ffe08a' : '#d3d9da'} stroke="#7d8b90" strokeWidth={half / 300} />
+            <rect x={-b.w / 2} y={-b.d / 2} width={b.w} height={b.d} fill={selection?.type === 'box' && selection.id === b.id ? '#ffe27a' : '#d9d8cf'} stroke="#8c9088" strokeWidth={half / 300} />
           </g>
         ))}
         {building.faces.map((f) => {
@@ -139,7 +140,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
             <g key={f.id}>
               <polygon
                 points={path(f.polygon.map((p): Vec2 => [p[0], p[1]]))}
-                fill={f.flat ? (on ? '#e2d3b0' : '#c8ced0') : on ? '#d59a7e' : '#b67765'}
+                fill={f.flat ? (on ? '#dcd7c2' : '#c3c8c3') : on ? '#c77f62' : '#a9604a'}
                 fillOpacity={aerial ? 0.25 : 1}
                 stroke="#fff"
                 strokeWidth={half / 250}
@@ -162,8 +163,8 @@ export function TopView({ design, building, size, clearance, color, editOutline,
             <polygon
               key={m.id}
               points={path(footprint(m, size).map((p) => plan(f, p)))}
-              fill={ok ? (on ? '#ffbf1f' : color(m)) : '#d32f2f'}
-              stroke="#d6dde0"
+              fill={ok ? (on ? '#ffc400' : color(m)) : '#d32f2f'}
+              stroke="#e4e8e2"
               strokeWidth={half / 450}
               pointerEvents={grab ? undefined : 'none'}
               style={{ cursor: 'move' }}
@@ -182,7 +183,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
               <polygon
                 key={o.id}
                 points={path(rectRing(o).map((p) => plan(f, p)))}
-                fill={selection?.type === 'roof_obstacle' && selection.id === o.id ? '#ffbf1f' : { window: '#8fb9c9', chimney: '#6e3c30', blocked: '#8c979b' }[o.kind]}
+                fill={selection?.type === 'roof_obstacle' && selection.id === o.id ? '#ffc400' : { window: '#8fb9c9', chimney: '#6e3c30', blocked: '#8c979b' }[o.kind]}
                 stroke="#33464c"
                 strokeWidth={half / 350}
                 style={{ cursor: grab ? 'move' : undefined }}
@@ -196,14 +197,14 @@ export function TopView({ design, building, size, clearance, color, editOutline,
           );
         })}
         {design.trees.map((x) => (
-          <circle key={x.id} cx={x.x} cy={-x.y} r={x.radius} fill={selection?.type === 'tree' && selection.id === x.id ? '#ffd257' : '#6f9d68'} fillOpacity={0.85} stroke="#3f6a3b" strokeWidth={half / 350} style={{ cursor: grab ? 'move' : undefined }} onPointerDown={(e) => { if (!grab) return; set({ selection: { type: 'tree', id: x.id } }); start(e, { kind: 'tree', ids: [x.id], before: [x] }); }} />
+          <circle key={x.id} cx={x.x} cy={-x.y} r={x.radius} fill={selection?.type === 'tree' && selection.id === x.id ? '#ffc400' : '#6e8f3f'} fillOpacity={0.9} stroke="#4c6a28" strokeWidth={half / 350} style={{ cursor: grab ? 'move' : undefined }} onPointerDown={(e) => { if (!grab) return; set({ selection: { type: 'tree', id: x.id } }); start(e, { kind: 'tree', ids: [x.id], before: [x] }); }} />
         ))}
         {draft && faces.get(draft.face) && (
           <g pointerEvents="none">
-            <polygon points={path(draft.points.map((p) => plan(faces.get(draft.face)!, p)))} fill="#ffbf1f" fillOpacity={0.3} stroke="#ffbf1f" strokeWidth={half / 150} />
+            <polygon points={path(draft.points.map((p) => plan(faces.get(draft.face)!, p)))} fill="#ffc400" fillOpacity={0.3} stroke="#ffc400" strokeWidth={half / 150} />
             {draft.points.map((p, i) => {
               const q = plan(faces.get(draft.face)!, p);
-              return <circle key={i} cx={q[0]} cy={-q[1]} r={half / 60} fill="#ffbf1f" stroke="#10242b" strokeWidth={half / 400} />;
+              return <circle key={i} cx={q[0]} cy={-q[1]} r={half / 60} fill="#ffc400" stroke="#13201a" strokeWidth={half / 400} />;
             })}
           </g>
         )}
@@ -216,36 +217,36 @@ export function TopView({ design, building, size, clearance, color, editOutline,
             const party = manual!.party_edges.includes(i);
             return (
               <g key={i}>
-                <line x1={c[0]} y1={-c[1]} x2={n[0]} y2={-n[1]} stroke={party ? '#8a5200' : '#0a5156'} strokeWidth={half / (party ? 70 : 130)} pointerEvents="none" />
+                <line x1={c[0]} y1={-c[1]} x2={n[0]} y2={-n[1]} stroke={party ? '#8a5200' : '#13201a'} strokeWidth={half / (party ? 70 : 130)} pointerEvents="none" />
                 <g transform={`translate(${mid[0]} ${-mid[1]})`} pointerEvents="none">
-                  <rect x={-half / 9} y={-half / 25} width={half / 4.5} height={half / 12.500} rx={half / 60} fill="#fff" fillOpacity={0.92} />
-                  <text textAnchor="middle" dominantBaseline="central" fontSize={half / 18} fontWeight={600} fill="#10242b">
-                    {len.toFixed(1).replace('.', ',')} m
+                  <rect x={-half / 9} y={-half / 25} width={half / 4.5} height={half / 12.5} rx={half / 60} fill="#fff" fillOpacity={0.92} />
+                  <text textAnchor="middle" dominantBaseline="central" fontSize={half / 18} fontWeight={600} fill="#13201a">
+                    {num(len, locale, 1)} m
                   </text>
                 </g>
-                <circle cx={c[0]} cy={-c[1]} r={half / 34} fill="#fff" stroke="#0a5156" strokeWidth={half / 110} style={{ cursor: 'move' }} onPointerDown={(e) => start(e, { kind: 'corner', ids: [String(i)], before: [{ id: String(i), x: c[0], y: c[1] }] })} />
+                <circle cx={c[0]} cy={-c[1]} r={half / 34} fill="#fff" stroke="#13201a" strokeWidth={half / 110} style={{ cursor: 'move' }} onPointerDown={(e) => start(e, { kind: 'corner', ids: [String(i)], before: [{ id: String(i), x: c[0], y: c[1] }] })} />
               </g>
             );
           })}
-        <g transform={`translate(${cx + half * 0.9} ${-cy - half * 0.84})`} pointerEvents="none">
-          <path d={`M0 ${-half / 11} L${half / 34} ${half / 34} L0 ${half / 90} L${-half / 34} ${half / 34}Z`} fill="#0a5156" />
-          <text y={half / 11} textAnchor="middle" fontSize={half / 18} fontWeight={700} fill="#0a5156">
-            N
-          </text>
-        </g>
         <g transform={`translate(${cx - half * 0.95} ${-cy + half * 0.93})`} pointerEvents="none">
-          <path d={`M0 ${-half / 60}V0H${step}V${-half / 60}`} fill="none" stroke="#10242b" strokeWidth={half / 250} />
-          <text x={step / 2} y={-half / 35} textAnchor="middle" fontSize={half / 22} fill="#10242b">
-            {step} m
+          <path d={`M0 ${-half / 60}V0H${step}V${-half / 60}`} fill="none" stroke="#13201a" strokeWidth={half / 250} />
+          <text x={step / 2} y={-half / 35} textAnchor="middle" fontSize={half / 22} fill="#13201a">
+            {num(step, locale)} m
           </text>
         </g>
       </svg>
       {aerial && <Credit text={aerial.attribution} />}
-      <div className="absolute right-3 bottom-24 grid overflow-hidden rounded-lg border border-line bg-white">
-        <button type="button" className="grid size-10 cursor-pointer place-items-center hover:bg-petrol-50" aria-label={t('Vergrößern', 'Zoom in')} onClick={() => setZoom(Math.min(8, zoom * 1.35))}>
+      <div className="absolute right-3 bottom-3 grid gap-0.5 rounded-full bg-white p-1 shadow-float lg:right-4 lg:bottom-4">
+        <p aria-hidden className="grid size-10 place-items-center content-center text-xs leading-none font-bold">
+          <svg viewBox="0 0 10 13" className="mb-0.5 h-3.5 fill-ink">
+            <path d="M5 0 10 13 5 10 0 13Z" />
+          </svg>
+          N
+        </p>
+        <button type="button" className="grid size-10 cursor-pointer place-items-center rounded-full hover:bg-surface-2" aria-label={t('Vergrößern', 'Zoom in')} onClick={() => setZoom(Math.min(8, zoom * 1.35))}>
           <Plus className="size-5" aria-hidden />
         </button>
-        <button type="button" className="grid size-10 cursor-pointer place-items-center border-t border-line hover:bg-petrol-50" aria-label={t('Verkleinern', 'Zoom out')} onClick={() => setZoom(Math.max(0.3, zoom / 1.35))}>
+        <button type="button" className="grid size-10 cursor-pointer place-items-center rounded-full hover:bg-surface-2" aria-label={t('Verkleinern', 'Zoom out')} onClick={() => setZoom(Math.max(0.3, zoom / 1.35))}>
           <Minus className="size-5" aria-hidden />
         </button>
       </div>

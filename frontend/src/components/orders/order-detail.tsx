@@ -2,15 +2,15 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { CalendarPlus, Check as Tick, FileText, Pencil } from 'lucide-react';
+import { BatteryCharging, CalendarPlus, ExternalLink, FileText, Grid2x2, Pencil, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { Badge, Button, buttonClass, Card, Check, Choice, Dialog, ErrorNotice, Loading, Notice, NumberField, SelectField, TextAreaField, TextField } from '@/components/ui';
+import { Badge, Button, buttonClass, Card, Check, Choice, Dialog, ErrorNotice, Loading, Notice, NumberField, PageHead, RoofPlan, SelectField, stepBar, TextAreaField, TextField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { date, eur, num, pct } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
-import { daysUntil, methodText, statusText, statusTone, type Order, type Quote } from '@/lib/orders';
+import { daysUntil, methodText, STAGE, statusText, statusTone, type Order, type Quote } from '@/lib/orders';
 import { useDesigner } from '@/lib/store';
 import type { Design, User } from '@/lib/types';
 
@@ -27,7 +27,7 @@ const FileLink = ({ href, children }: { href: string; children: ReactNode }) => 
   </a>
 );
 
-export function OrderDetail({ id, user }: { id: string; user: User }) {
+export function OrderDetail({ id, user, back }: { id: string; user: User; back: [string, string] }) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -57,18 +57,12 @@ export function OrderDetail({ id, user }: { id: string; user: User }) {
   const quotes = [...o.quotes].reverse();
   return (
     <>
-      <div className="mb-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-bold">{t('Vorgang', 'Order')} {o.code}</h1>
-          <Badge tone={statusTone(o.status)}>{statusText(o.status, t)}</Badge>
-        </div>
-        <p className="mt-1 text-muted">{staff ? `${o.customer}, ${o.address}` : `${o.design}, ${o.address}`}</p>
-      </div>
+      <PageHead back={back} title={<>{t('Vorgang', 'Order')} <span className="whitespace-nowrap">{o.code}</span></>} badge={<Badge tone={statusTone(o.status)}>{statusText(o.status, t)}</Badge>} text={staff ? `${o.customer}, ${o.address}` : `${o.design}, ${o.address}`} />
       <Progress o={o} />
-      {user.is_demo && <div className="mt-4"><Notice>{t('Demo-Konto: Sie sehen alle Schritte, speichern ist gesperrt.', 'Demo account: you can see every step, saving is locked.')}</Notice></div>}
-      {!!error && <div className="mt-4"><ErrorNotice error={error} /></div>}
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="grid gap-6">
+      {user.is_demo && <div className="mt-6"><Notice>{t('Demo-Konto: Sie sehen alle Schritte, speichern ist gesperrt.', 'Demo account: you can see every step, saving is locked.')}</Notice></div>}
+      {!!error && <div className="mt-6"><ErrorNotice error={error} /></div>}
+      <div className="mt-8 grid items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid gap-4">
           {staff ? <StaffSteps {...props} /> : <CustomerStep {...props} />}
           {quotes.map((x) => (
             <QuoteCard key={x.number} q={x} open={!staff && o.status === 'quoted' && x.status === 'sent'} {...props} />
@@ -83,27 +77,28 @@ export function OrderDetail({ id, user }: { id: string; user: User }) {
 function Progress({ o }: { o: Order }) {
   const { t } = useI18n();
   const steps = [t('Anfrage', 'Request'), t('Prüfung', 'Review'), t('Angebot', 'Quote'), t('Auftrag', 'Order'), t('Montage', 'Installation'), t('In Betrieb', 'Running')];
-  const at = { requested: 0, review: 1, quoted: 2, accepted: 3, scheduled: 4, commissioned: 5, declined: -1, cancelled: -1 }[o.status];
+  const at = STAGE[o.status];
   if (at < 0) return null;
   return (
-    <ol className="grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-6" aria-label={t('Fortschritt', 'Progress')}>
-      {steps.map((s, i) => {
-        const done = i < at || at === 5;
-        return (
-          <li key={s} aria-current={i === at ? 'step' : undefined} className={clsx('border-t-4 pt-2 text-sm', done || i === at ? 'border-petrol-600' : 'border-line text-muted', i === at && 'font-bold')}>
-            {s} {done && <Tick className="inline size-4 text-petrol-600" aria-label={t('erledigt', 'done')} />}
-          </li>
-        );
-      })}
+    <ol className="grid grid-cols-6 gap-1.5 sm:gap-2" aria-label={t('Fortschritt', 'Progress')}>
+      {steps.map((s, i) => (
+        <li key={s} aria-current={i === at ? 'step' : undefined} className={clsx('text-sm', i === at ? 'font-bold' : 'text-muted')}>
+          <span aria-hidden className={clsx('mb-2 block', stepBar(i, o.registered_at ? 6 : at))} />
+          {/* On a phone only the current step has room for its name. */}
+          <span className={clsx(i !== at && 'max-sm:sr-only', i > 3 && i === at && 'max-sm:float-right', 'whitespace-nowrap')}>{s}</span>
+          {i < at && <span className="sr-only">, {t('erledigt', 'done')}</span>}
+        </li>
+      ))}
     </ol>
   );
 }
 
-const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
-  <Card>
-    <h2 className="mb-3 text-xl font-bold">{title}</h2>
+/** `next`: it is the reader's turn. */
+const Panel = ({ title, next, children }: { title: string; next?: boolean; children: ReactNode }) => (
+  <section className={clsx('rounded-3xl p-5 sm:p-7', next ? 'bg-sun' : 'bg-surface')}>
+    <h2 className="mb-3 text-2xl font-bold">{title}</h2>
     {children}
-  </Card>
+  </section>
 );
 
 function CustomerStep({ o, act, busy, demo }: Props) {
@@ -125,7 +120,7 @@ function CustomerStep({ o, act, busy, demo }: Props) {
         <p>{t('Wir erstellen Ihnen gern ein neues. Ihre Planerin oder Ihr Planer meldet sich bei Ihnen.', 'We are happy to prepare a new one. Your planner will get in touch.')}</p>
       </Panel>
     ) : (
-      <Panel title={t('Ihr Angebot ist da', 'Your quote is here')}>
+      <Panel next title={t('Ihr Angebot ist da', 'Your quote is here')}>
         <p>{t('Lesen Sie das Angebot in Ruhe. Bis zum Ende der Frist können Sie es hier annehmen oder ablehnen.', 'Take your time to read the quote. You can accept or decline it here until it expires.')}</p>
       </Panel>
     );
@@ -148,27 +143,49 @@ function CustomerStep({ o, act, busy, demo }: Props) {
         <p className="text-muted">{t('Ihren Entwurf können Sie ändern und jederzeit neu anfragen.', 'You can change your design and ask again at any time.')}</p>
       </Panel>
     );
+  const protocol = <FileLink href={`/projects/${o.id}/protocol.pdf`}>{t('Inbetriebnahmeprotokoll (PDF)', 'Commissioning protocol (PDF, German)')}</FileLink>;
+  if (o.registered_at)
+    return (
+      <Panel title={t('Ihre Anlage läuft und ist eingetragen', 'Your system is running and registered')}>
+        <p className="mb-5">
+          {t(`Eingetragen am ${date(o.registered_at, locale)}`, `Registered on ${date(o.registered_at, locale)}`)}
+          {o.registration_number && `, ${o.registration_number}`}.
+        </p>
+        {protocol}
+      </Panel>
+    );
   const left = daysUntil(o.registration_due!);
   return (
-    <Panel title={o.registered_at ? t('Ihre Anlage läuft und ist eingetragen', 'Your system is running and registered') : t('Jetzt im Marktstammdatenregister eintragen', 'Register your system now')}>
-      {o.registered_at ? (
-        <p>{t(`Eingetragen am ${date(o.registered_at, locale)}`, `Registered on ${date(o.registered_at, locale)}`)}{o.registration_number && `, ${o.registration_number}`}.</p>
-      ) : (
-        <div className="grid gap-4">
-          <Notice tone={left < 0 ? 'error' : 'warn'} title={left < 0 ? t(`Die Frist ist am ${date(o.registration_due!, locale)} abgelaufen.`, `The deadline passed on ${date(o.registration_due!, locale)}.`) : t(`Frist: ${date(o.registration_due!, locale)}, ${left === 0 ? 'heute' : left === 1 ? 'noch 1 Tag' : `noch ${left} Tage`}`, `Deadline: ${date(o.registration_due!, locale)}, ${left === 0 ? 'today' : left === 1 ? '1 day left' : `${left} days left`}`)}>
-            {t('Betreiber müssen Anlage und Speicher innerhalb eines Monats nach der Inbetriebnahme selbst eintragen (§ 5 MaStRV). Ohne Eintrag kann die Einspeisevergütung gekürzt werden.', 'Operators must register the system and the battery themselves within one month of commissioning (section 5 MaStRV). Without it the feed-in payment can be reduced.')}
-          </Notice>
-          <div className="flex flex-wrap gap-2">
-            <a href="https://www.marktstammdatenregister.de" target="_blank" rel="noreferrer" className={buttonClass()}>{t('Zum Register', 'Open the register')}</a>
-            <a href={`/api/v1/projects/${o.id}/registration.ics`} className={buttonClass('secondary')}><CalendarPlus className="size-4" aria-hidden /> {t('Frist in den Kalender', 'Add deadline to calendar')}</a>
-          </div>
-          <form className="grid gap-3 border-t border-line pt-4 sm:grid-cols-[1fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); void act('registration', { number: number.trim().toUpperCase() }); }}>
-            <TextField label={t('MaStR-Nummer der Anlage (freiwillig)', 'MaStR number of the system (optional)')} placeholder="SEE900000000000" pattern="[sS][eE][eE][0-9]{12}" title={t('SEE und zwölf Ziffern', 'SEE and twelve digits')} value={number} onChange={(e) => setNumber(e.target.value)} />
-            <Button type="submit" variant="secondary" busy={busy} disabled={demo}>{t('Ich habe die Anlage eingetragen', 'I have registered the system')}</Button>
-          </form>
-        </div>
-      )}
-      <div className="mt-4"><FileLink href={`/projects/${o.id}/protocol.pdf`}>{t('Inbetriebnahmeprotokoll (PDF)', 'Commissioning protocol (PDF, German)')}</FileLink></div>
+    <Panel next title={t('Jetzt im Marktstammdatenregister eintragen', 'Register your system now')}>
+      <p className="text-lg font-bold">
+        {left < 0
+          ? t(`Die Frist ist am ${date(o.registration_due!, locale)} abgelaufen.`, `The deadline passed on ${date(o.registration_due!, locale)}.`)
+          : t(`Frist: ${date(o.registration_due!, locale)}, ${left === 0 ? 'heute' : left === 1 ? 'noch 1 Tag' : `noch ${left} Tage`}`, `Deadline: ${date(o.registration_due!, locale)}, ${left === 0 ? 'today' : left === 1 ? '1 day left' : `${left} days left`}`)}
+      </p>
+      <p className="mt-2 max-w-prose text-pretty">
+        {t('Betreiber müssen Anlage und Speicher innerhalb eines Monats nach der Inbetriebnahme selbst eintragen (§ 5 MaStRV). Ohne Eintrag kann die Einspeisevergütung gekürzt werden.', 'Operators must register the system and the battery themselves within one month of commissioning (section 5 MaStRV). Without it the feed-in payment can be reduced.')}
+      </p>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <a href="https://www.marktstammdatenregister.de" target="_blank" rel="noreferrer" className={buttonClass('dark')}>
+          {t('Zum Register', 'Open the register')} <ExternalLink className="size-4" aria-hidden />
+        </a>
+        <a href={`/api/v1/projects/${o.id}/registration.ics`} className={buttonClass('secondary')}>
+          <CalendarPlus className="size-4" aria-hidden /> {t('Frist in den Kalender', 'Add deadline to calendar')}
+        </a>
+        {protocol}
+      </div>
+      <form
+        className="mt-6 grid gap-3 rounded-2xl bg-white p-5 sm:grid-cols-[1fr_auto] sm:items-end"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act('registration', { number: number.trim().toUpperCase() });
+        }}
+      >
+        <TextField label={t('MaStR-Nummer der Anlage (freiwillig)', 'MaStR number of the system (optional)')} placeholder="SEE900000000000" pattern="[sS][eE][eE][0-9]{12}" title={t('SEE und zwölf Ziffern', 'SEE and twelve digits')} value={number} onChange={(e) => setNumber(e.target.value)} />
+        <Button type="submit" busy={busy} disabled={demo}>
+          {t('Ich habe die Anlage eingetragen', 'I have registered the system')}
+        </Button>
+      </form>
     </Panel>
   );
 }
@@ -187,46 +204,62 @@ function QuoteCard({ q, open, o, act, busy, demo }: Props & { q: Quote; open: bo
     flat_mount: t('Aufständerung Flachdach', 'Flat-roof mounting'),
     battery: t('Batteriespeicher', 'Battery'),
   };
+  const parts: [typeof Zap, string][] = [
+    [Grid2x2, `${q.data.module_count} × ${q.data.module.name}`],
+    [Zap, q.data.inverter.name],
+    ...(q.data.battery_kwh > 0 ? ([[BatteryCharging, `${t('Speicher', 'Battery')} ${num(q.data.battery_kwh, locale, 1)} kWh`]] as [typeof Zap, string][]) : []),
+  ];
   return (
-    <Card className={clsx('p-5', old && 'opacity-90')}>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h2 className="text-xl font-bold">{t('Angebot', 'Quote')} {q.data.number}</h2>
+    <section className={clsx('rounded-3xl p-5 sm:p-7', old ? 'bg-surface' : 'ring-1 ring-line ring-inset')}>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-2xl font-bold">
+          {t('Angebot', 'Quote')} {q.data.number}
+        </h2>
         <Badge tone={q.status === 'accepted' ? 'ok' : q.status === 'sent' ? 'warn' : 'neutral'}>{label}</Badge>
       </div>
-      <p className="mb-4 text-sm text-muted">
+      <p className="mt-1.5 text-muted">
         {q.decided_at && q.status === 'accepted'
           ? t(`Angenommen am ${date(q.decided_at, locale)}. Preise und Entwurf Version ${q.data.design_version} sind damit festgeschrieben.`, `Accepted on ${date(q.decided_at, locale)}. Prices and design version ${q.data.design_version} are now fixed.`)
           : t(`Vom ${date(q.created_at, locale)}, gültig bis ${date(q.valid_until, locale)}, Entwurf Version ${q.data.design_version}`, `From ${date(q.created_at, locale)}, valid until ${date(q.valid_until, locale)}, design version ${q.data.design_version}`)}
       </p>
       {!old && (
-        <div className="mb-5 grid gap-6 md:grid-cols-2">
-          <dl className="grid content-start gap-2 text-sm">
+        <div className="mt-6 grid gap-x-10 gap-y-7 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <dl className="grid content-start">
             {cost.lines.map((l) => (
-              <div key={l.key} className="flex justify-between gap-4">
+              <div key={l.key} className="flex justify-between gap-4 border-t border-line py-3">
                 <dt>{lines[l.key]}</dt>
-                <dd className="tabular whitespace-nowrap">{eur(l.net, locale, 2)}</dd>
+                <dd className="whitespace-nowrap">{eur(l.net, locale, 2)}</dd>
               </div>
             ))}
-            <div className="flex justify-between gap-4 border-t border-line pt-2 text-muted">
+            <div className="flex justify-between gap-4 border-y border-line py-3 text-muted">
               <dt>{t(`Umsatzsteuer ${num(cost.vat_rate * 100, locale)} %`, `VAT ${num(cost.vat_rate * 100, locale)}%`)}</dt>
-              <dd className="tabular">{eur(cost.vat, locale, 2)}</dd>
+              <dd>{eur(cost.vat, locale, 2)}</dd>
             </div>
-            <div className="flex items-baseline justify-between gap-4 border-t border-line pt-2">
-              <dt className="font-semibold">{t('Gesamtpreis', 'Total')}</dt>
-              <dd className="tabular font-display text-2xl font-bold" data-testid="quote-total">{eur(cost.total, locale, 2)}</dd>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 pt-5">
+              <dt className="text-lg font-bold">{t('Gesamtpreis', 'Total')}</dt>
+              <dd className="figure-type text-4xl" data-testid="quote-total">
+                {eur(cost.total, locale, 2)}
+              </dd>
             </div>
           </dl>
-          <ul className="grid content-start gap-2 text-sm">
-            <li>{q.data.module_count} × {q.data.module.name}</li>
-            <li>{q.data.inverter.name}</li>
-            {q.data.battery_kwh > 0 && <li>{t('Speicher', 'Battery')} {num(q.data.battery_kwh, locale, 1)} kWh</li>}
-            <li className="border-t border-line pt-2 text-muted">
+          <div className="grid content-start gap-5">
+            <ul className="grid gap-3">
+              {parts.map(([Icon, text]) => (
+                <li key={text} className="flex items-center gap-3 font-semibold">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2">
+                    <Icon className="size-5" aria-hidden />
+                  </span>
+                  {text}
+                </li>
+              ))}
+            </ul>
+            <p className="text-pretty text-muted">
               {t(`Voraussichtlich ${num(figures.pv_kwh.mean, locale)} kWh im Jahr (${num(figures.pv_kwh.low, locale)} bis ${num(figures.pv_kwh.high, locale)}), Autarkie ${pct(figures.autarky.mean, locale)}. Schätzung, keine Garantie.`, `Expected ${num(figures.pv_kwh.mean, locale)} kWh a year (${num(figures.pv_kwh.low, locale)} to ${num(figures.pv_kwh.high, locale)}), self-sufficiency ${pct(figures.autarky.mean, locale)}. An estimate, not a guarantee.`)}
-            </li>
-          </ul>
+            </p>
+          </div>
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="mt-6 flex flex-wrap gap-2">
         {open && (
           <>
             <Button disabled={demo} onClick={() => setDialog('accept')}>{t('Angebot annehmen', 'Accept the quote')}</Button>
@@ -238,7 +271,7 @@ function QuoteCard({ q, open, o, act, busy, demo }: Props & { q: Quote; open: bo
       <Dialog title={t('Angebot annehmen', 'Accept the quote')} open={dialog === 'accept'} onClose={() => setDialog(null)}>
         <div className="grid gap-4">
           <p>
-            {t('Sie beauftragen die Anlage zum Gesamtpreis von', 'You order the system for a total of')} <strong className="tabular">{eur(cost.total, locale, 2)}</strong>. {t('Bis das Dach vermessen ist, vereinbaren wir keinen Termin. Weicht es ab, brauchen wir Ihre Zustimmung zu einem neuen Angebot.', 'We set no date until the roof is measured. If it differs, we need your agreement to a new quote.')}
+            {t('Sie beauftragen die Anlage zum Gesamtpreis von', 'You order the system for a total of')} <strong>{eur(cost.total, locale, 2)}</strong>. {t('Bis das Dach vermessen ist, vereinbaren wir keinen Termin. Weicht es ab, brauchen wir Ihre Zustimmung zu einem neuen Angebot.', 'We set no date until the roof is measured. If it differs, we need your agreement to a new quote.')}
           </p>
           {q.data.segment === 'home' && <p className="text-sm text-muted">{t('Als Verbraucherin oder Verbraucher können Sie binnen 14 Tagen widerrufen.', 'As a consumer you can withdraw within 14 days.')}</p>}
           <Check checked={sure} onChange={setSure} label={t('Ich habe das Angebot als PDF gelesen.', 'I have read the quote as a PDF.')} />
@@ -257,7 +290,7 @@ function QuoteCard({ q, open, o, act, busy, demo }: Props & { q: Quote; open: bo
           </div>
         </div>
       </Dialog>
-    </Card>
+    </section>
   );
 }
 
@@ -408,31 +441,34 @@ function Facts({ o, staff, locale, act, busy, demo }: Props & { staff: boolean; 
   const rows: [string, ReactNode][] = [
     [t('Angefragt', 'Requested'), date(o.created_at, locale)],
     [t('Planung', 'Planner'), o.planner ?? t('noch offen', 'not assigned yet')],
-    ...(staff ? ([[t('Telefon', 'Phone'), <a key="p" href={`tel:${o.phone.replace(/[^+\d]/g, '')}`} className="text-petrol-700 underline">{o.phone}</a>], ['E-Mail', <span key="m" className="break-all">{o.email}</span>]] as [string, ReactNode][]) : []),
-    [t('Entwurf', 'Design'), <Link key="d" href={staff ? `/team/entwuerfe/${o.design_id}` : `/konto/${o.design_id}`} className="text-petrol-700 underline">{o.design}</Link>],
+    ...(staff ? ([[t('Telefon', 'Phone'), <a key="p" href={`tel:${o.phone.replace(/[^+\d]/g, '')}`} className="link">{o.phone}</a>], ['E-Mail', <span key="m" className="break-all">{o.email}</span>]] as [string, ReactNode][]) : []),
+    [t('Entwurf', 'Design'), <Link key="d" href={staff ? `/team/entwuerfe/${o.design_id}` : `/konto/${o.design_id}`} className="link">{o.design}</Link>],
   ];
   return (
     <aside className="grid gap-4">
-      <Card>
-        <dl className="grid gap-3 text-sm">
-          {rows.map(([k, v]) => (
-            <div key={k}>
-              <dt className="text-muted">{k}</dt>
-              <dd className="font-semibold">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        {o.versions.some((v) => v.note) && (
-          <div className="mt-4 border-t border-line pt-3 text-sm">
-            <h2 className="mb-2 font-sans text-sm font-semibold tracking-normal">{t('Änderungen am Entwurf', 'Changes to the design')}</h2>
-            <ul className="grid gap-2">
-              {o.versions.filter((v) => v.note).map((v) => (
-                <li key={v.number}><span className="text-muted">{t('Version', 'Version')} {v.number}, {date(v.created_at, locale)}</span><br />{v.note}</li>
-              ))}
-            </ul>
+      <RoofPlan design={o.design_id} className="aspect-[4/3] w-full rounded-3xl p-5" />
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-5 border-b border-line py-3 text-[0.95rem]">
+            <dt className="text-muted">{k}</dt>
+            <dd className="text-right font-semibold">{v}</dd>
           </div>
-        )}
-      </Card>
+        ))}
+      </dl>
+      {o.versions.some((v) => v.note) && (
+        <Card>
+          <h2 className="mb-3 text-lg font-bold">{t('Änderungen am Entwurf', 'Changes to the design')}</h2>
+          <ul className="grid gap-3 text-[0.95rem]">
+            {o.versions.filter((v) => v.note).map((v) => (
+              <li key={v.number}>
+                <span className="text-sm text-muted">{t('Version', 'Version')} {v.number}, {date(v.created_at, locale)}</span>
+                <br />
+                {v.note}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       {can && <Button variant="danger" disabled={demo} onClick={() => setAsk(true)}>{label}</Button>}
       <Dialog title={label} open={ask} onClose={() => setAsk(false)}>
         <div className="grid gap-4">

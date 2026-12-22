@@ -97,6 +97,8 @@ export interface Job extends JobSummary {
 }
 
 export const STATES: OrderStatus[] = ['requested', 'review', 'quoted', 'accepted', 'scheduled', 'commissioned', 'declined', 'cancelled'];
+/** Position in the six steps from the request to the running system; -1 once an order is closed. */
+export const STAGE: Record<OrderStatus, number> = { requested: 0, review: 1, quoted: 2, accepted: 3, scheduled: 4, commissioned: 5, declined: -1, cancelled: -1 };
 export const statusText = (s: OrderStatus, t: T) =>
   ({
     requested: t('Angefragt', 'Requested'),
@@ -109,6 +111,6 @@ export const statusText = (s: OrderStatus, t: T) =>
     cancelled: t('Beendet', 'Closed'),
   })[s];
 export const statusTone = (s: OrderStatus) =>
-  (({ requested: 'warn', review: 'petrol', quoted: 'warn', accepted: 'petrol', scheduled: 'petrol', commissioned: 'ok', declined: 'neutral', cancelled: 'neutral' }) as const)[s];
+  (({ requested: 'warn', review: 'active', quoted: 'warn', accepted: 'active', scheduled: 'active', commissioned: 'ok', declined: 'neutral', cancelled: 'neutral' }) as const)[s];
 export const methodText = (m: string, t: T) => ({ on_site: t('Aufmaß vor Ort', 'measured on site'), drone: t('Drohnenaufnahme', 'drone survey'), plans: t('Baupläne', 'building plans') })[m] ?? m;
 export const daysUntil = (iso: string) => Math.round((Date.parse(iso) - Date.parse(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }))) / 86_400_000);

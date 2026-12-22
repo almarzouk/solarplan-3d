@@ -1,17 +1,25 @@
 'use client';
 
 import { OrbitControls } from '@react-three/drei';
-import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { fits, snap, sunPosition, toUv, toXyz, type Size } from '@/lib/geometry';
+import { useI18n } from '@/lib/i18n';
 import { dateOf } from '@/lib/scene';
 import { dragTag, useDesigner } from '@/lib/store';
 import type { BuildingGeometry, Design, Face, Module, Vec2, Vec3 } from '@/lib/types';
-import { AerialGround, BoxMesh, FaceLine, Ground, House, Modules, RoofObstacleMesh, sky, Sun, TreeMesh } from './house';
+import type { Style } from '../scene/building';
+import { AerialGround } from '../scene/aerial';
+import { TreeMesh } from '../scene/foliage';
+import { Countryside, Garden } from '../scene/garden';
+import { BoxMesh, FaceLine, House, Neighbours, RoofObstacleMesh, type Finish } from '../scene/house';
+import { Modules } from '../scene/modules';
+import { Rig, type Inset, type Shot } from '../scene/rig';
+import { Sky } from '../scene/sky';
 import { Credit } from './top-view';
 
-export const sceneReach = (b: BuildingGeometry, d: Pick<Design, 'trees' | 'boxes'>) =>
+const sceneReach = (b: BuildingGeometry, d: Pick<Design, 'trees' | 'boxes'>) =>
   Math.min(
     160,
     Math.max(
@@ -27,58 +35,95 @@ interface Props {
   design: Design;
   building: BuildingGeometry;
   size: Size;
-  sun: { day: number; hour: number; on: boolean };
+  sun: { day: number; hour: number };
   color: (m: Module) => string;
   label: string;
   /** Without actions the scene can only be turned and zoomed. */
   edit?: { clearance: number; onFace: (f: Face, uv: Vec2) => void };
+  /** Off inside a page that scrolls: the wheel and vertical swipes then belong to the page. */
   zoom?: boolean;
-  distance?: number;
-  /** Height the camera looks at, as a share of the building height. */
-  focus?: number;
+  shot?: Shot;
+  inset?: Inset;
+  /** Glide to a new shot instead of jumping. */
+  glide?: boolean;
+  /** Show module colours as in the legend, with a quiet roof below them. */
+  legend?: boolean;
+  onReady?: () => void;
+  /** More to draw, in the engine's coordinates. */
+  children?: ReactNode;
 }
 
-export default function Scene({ sun, label, zoom = true, distance = 1, focus = 0.42, ...p }: Props) {
+const QUIET: Finish = { roof: '#6d7471' };
+/** Sharper shadows where a mouse and enough cores suggest a real computer; phones get the smaller map. */
+const detail = () => (matchMedia('(pointer: fine)').matches && navigator.hardwareConcurrency >= 8 ? 4096 : 2048);
+
+export default function Scene({ sun, label, zoom = true, shot, inset, glide, onReady, children, ...p }: Props) {
+  const { t } = useI18n();
   const reach = sceneReach(p.building, p.design);
   const { lat, lon } = p.design.location;
-  const pos = sun.on ? sunPosition(dateOf(sun.day, sun.hour), lat, lon) : { azimuth: 200, elevation: 48 };
+  const pos = sunPosition(dateOf(sun.day, sun.hour), lat, lon);
   const own = Math.max(...p.building.footprint.map((q) => Math.hypot(...q)), 6);
-  const far = (own * 1.750 + p.building.height * 1.1) * distance;
-  // Among real neighbours the camera starts higher, above their roofs. A new building starts a new camera.
+  // Among real neighbours the camera starts higher, above their roofs; above a flat roof it has to look down.
   const around = p.building.neighbours.length > 0;
-  const lift = around ? Math.max(far * 1.25, p.building.height * 2.6) : far * 0.72;
+  const view: Shot = { angle: around ? 46 : p.building.faces[0]?.flat ? 30 : 18, focus: around ? 0.8 : 0.42, ...shot };
+  const official = p.design.building.source === 'official';
+  // A new official building starts a new camera.
   const site = p.building.aerial?.url ?? 'manual';
+  if (!webgl())
+    return (
+      <div className="absolute inset-0 grid place-items-center bg-surface p-8 text-center text-muted">
+        <p className="max-w-sm">{t('Dieser Browser kann keine 3D-Ansicht zeigen. Die Ansichten „Von oben“ und „Liste“ im Planer funktionieren trotzdem.', 'This browser cannot show the 3D view. The planner’s “From above” and “List” views still work.')}</p>
+      </div>
+    );
   return (
-    <div role="img" aria-label={label} className="absolute inset-0" style={{ background: sky(pos.elevation) }}>
+    <div role="img" aria-label={label} className="absolute inset-0">
       <Canvas
         key={site}
         frameloop="demand"
         shadows="percentage"
-        dpr={[1, 2]}
-        camera={{ position: [far * 0.62, lift, far * 0.98], fov: 38, near: 0.5, far: 900 }}
-        gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping }}
+        dpr={[1, 1.75]}
+        camera={{ fov: 30, near: 1, far: 1700 }}
+        gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping }}
         onPointerMissed={() => p.edit && useDesigner.getState().tool === 'select' && useDesigner.getState().set({ selection: null })}
       >
+        <Sky azimuth={pos.azimuth} elevation={pos.elevation} reach={reach} detail={detail()} />
         <group rotation={[-Math.PI / 2, 0, 0]}>
-          <Sun azimuth={pos.azimuth} elevation={pos.elevation} reach={reach} />
-          <Ground size={Math.max(90, reach * 5)} />
+          <Countryside elevation={pos.elevation} day={sun.day} open={!official} />
           {p.building.aerial && <AerialGround key={p.building.aerial.url} aerial={p.building.aerial} />}
-          <Content {...p} />
-          <North r={own + 3} />
+          <Content {...p} elevation={pos.elevation} />
+          {p.edit && <North r={own + 3.5} />}
+          {children}
         </group>
-        <OrbitControls makeDefault enableZoom={zoom} enablePan={zoom} target={[0, p.building.height * (around ? 0.85 : focus), 0]} maxPolarAngle={1.5} minDistance={5} maxDistance={260} enableDamping={false} />
-        <Refresh />
+        <OrbitControls makeDefault enableZoom={zoom} enablePan={zoom} maxPolarAngle={1.5} minDistance={5} maxDistance={260} enableDamping={false} />
+        <Rig radius={own} height={p.building.height} shot={view} inset={inset} glide={glide} />
+        <Refresh page={!zoom} onReady={onReady} />
       </Canvas>
       {p.building.aerial && <Credit text={p.building.aerial.attribution} />}
     </div>
   );
 }
 
+let supported: boolean | undefined;
+const webgl = () => (supported ??= !!document.createElement('canvas').getContext('webgl2'));
+
+/** Swiping up and down over an embedded scene scrolls the page; the controls would block that. */
+function letScroll(canvas: HTMLElement) {
+  canvas.style.touchAction = 'pan-y';
+}
+
 /** The frame loop only runs on demand; fonts, textures and resizes need one more frame. */
-function Refresh() {
-  const invalidate = useThree((s) => s.invalidate);
+function Refresh({ page, onReady }: { page: boolean; onReady?: () => void }) {
+  const { invalidate, controls, gl } = useThree();
+  const frames = useRef(0);
   useEffect(() => {
     invalidate();
+  });
+  useEffect(() => {
+    if (controls && page) letScroll(gl.domElement);
+  }, [controls, page, gl]);
+  useFrame(() => {
+    if (++frames.current === 2) onReady?.();
+    else if (frames.current < 2) invalidate();
   });
   return null;
 }
@@ -87,12 +132,12 @@ function North({ r }: { r: number }) {
   return (
     <group position={[0, r, 0.02]}>
       <mesh position={[0, 0.5, 0]}>
-        <coneGeometry args={[0.45, 1.500, 3]} />
-        <meshBasicMaterial color="#0a5156" />
+        <coneGeometry args={[0.45, 1.5, 3]} />
+        <meshBasicMaterial color="#13201a" />
       </mesh>
-      <mesh position={[0, -0.700, 0]}>
+      <mesh position={[0, -0.7, 0]}>
         <boxGeometry args={[0.18, 1.1, 0.02]} />
-        <meshBasicMaterial color="#0a5156" />
+        <meshBasicMaterial color="#13201a" />
       </mesh>
     </group>
   );
@@ -108,7 +153,7 @@ function turnable(controls: unknown, on: boolean) {
   if (controls) (controls as { enabled: boolean }).enabled = on;
 }
 
-function Content({ design, building, size, color, edit }: Omit<Props, 'sun' | 'label'>) {
+function Content({ design, building, size, color, edit, legend, elevation }: Pick<Props, 'design' | 'building' | 'size' | 'color' | 'edit' | 'legend'> & { elevation: number }) {
   const faces = useMemo(() => new Map(building.faces.map((f) => [f.id, f])), [building.faces]);
   const selection = useDesigner((s) => (edit ? s.selection : null));
   const draft = useDesigner((s) => (edit ? s.draft : null));
@@ -200,7 +245,7 @@ function Content({ design, building, size, color, edit }: Omit<Props, 'sun' | 'l
       if (!edit) return color(m);
       const ok = !picked?.includes(m.id) || fits(faces.get(m.face)!, m, design.modules, design.roof_obstacles, size, clearance);
       if (!ok) return '#d32f2f';
-      return picked?.includes(m.id) ? '#ffbf1f' : color(m);
+      return picked?.includes(m.id) ? '#ffc400' : color(m);
     },
     [edit, color, picked, faces, design.modules, design.roof_obstacles, size, clearance],
   );
@@ -211,10 +256,15 @@ function Content({ design, building, size, color, edit }: Omit<Props, 'sun' | 'l
     edit.onFace(f, toUv(f, [e.point.x, -e.point.z, e.point.y]));
   });
 
+  const official = design.building.source === 'official';
+  const style: Style = official ? 'official' : design.segment;
+  const party = design.building.source === 'manual' ? design.building.party_edges : undefined;
+
   return (
     <>
-      <House building={building} selectedFace={selectedFace} business={design.segment === 'business'} onFace={onFace} />
-      <Modules faces={faces} modules={design.modules} size={size} colors={colors} onPointerDown={edit && onModule} solid={!!edit && tool === 'select'} />
+      <House building={building} party={party} style={style} elevation={elevation} finish={legend ? QUIET : undefined} selectedFace={selectedFace} onFace={onFace} />
+      {official ? <Neighbours building={building} /> : <Garden building={building} party={party} boxes={design.boxes} style={style} />}
+      <Modules faces={faces} modules={design.modules} size={size} colors={colors} onPointerDown={edit && onModule} solid={!!edit && tool === 'select'} legend={legend} />
       {design.roof_obstacles.map((o) => {
         const face = faces.get(o.face);
         return face && <RoofObstacleMesh key={o.id} face={face} o={o} selected={selection?.type === 'roof_obstacle' && selection.id === o.id} onPointerDown={edit && onItem('roof_obstacle', o, face)} />;
@@ -223,7 +273,7 @@ function Content({ design, building, size, color, edit }: Omit<Props, 'sun' | 'l
         <TreeMesh key={x.id} tree={x} selected={selection?.type === 'tree' && selection.id === x.id} onPointerDown={edit && onItem('tree', x, null)} />
       ))}
       {design.boxes.map((x) => (
-        <BoxMesh key={x.id} box={x} selected={selection?.type === 'box' && selection.id === x.id} onPointerDown={edit && onItem('box', x, null)} />
+        <BoxMesh key={x.id} box={x} elevation={elevation} selected={selection?.type === 'box' && selection.id === x.id} onPointerDown={edit && onItem('box', x, null)} />
       ))}
       {edit &&
         building.faces
@@ -237,11 +287,11 @@ function Content({ design, building, size, color, edit }: Omit<Props, 'sun' | 'l
 function Draft({ face, points }: { face: Face; points: Vec2[] }) {
   return (
     <>
-      <FaceLine face={face} points={points} color="#ffbf1f" closed={points.length > 2} />
+      <FaceLine face={face} points={points} color="#ffd11a" width={0.09} closed={points.length > 2} />
       {points.map(([x, y], i) => (
         <mesh key={i} position={toXyz(face, x, y, 0.08)}>
           <sphereGeometry args={[0.13, 12, 8]} />
-          <meshBasicMaterial color="#ffbf1f" />
+          <meshBasicMaterial color="#ffd11a" />
         </mesh>
       ))}
     </>

@@ -1,5 +1,5 @@
-/** One hue from light to dark: more yearly yield means a darker module. */
-const RAMP = ['#ffe9a8', '#fbc94a', '#e79f12', '#b87003', '#7a4300'];
+/** From dark to bright, readable without telling the hues apart: more yearly yield means a brighter module. */
+const RAMP = ['#3b3f70', '#7d5286', '#c4605a', '#f0982a', '#ffdb3d'];
 export function yieldColor(v: number, low: number, high: number): string {
   const x = high > low ? Math.min(1, Math.max(0, (v - low) / (high - low))) * (RAMP.length - 1) : RAMP.length - 1;
   const i = Math.min(RAMP.length - 2, Math.floor(x));

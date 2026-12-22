@@ -11,7 +11,7 @@ import { useDesigner } from '@/lib/store';
 import type { Design, DesignSummary, Result, User } from '@/lib/types';
 import { RequestForm } from './orders/request-form';
 import { ResultView } from './result-view';
-import { Button, Dialog, ErrorNotice, LinkButton, Loading, SelectField } from './ui';
+import { Button, Dialog, ErrorNotice, LinkButton, Loading, PageHead, SelectField } from './ui';
 
 interface Version {
   number: number;
@@ -57,15 +57,11 @@ export function DesignDetail({ id, user }: { id: string; user: User }) {
   };
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">{d.data.name}</h1>
-          <p className="mt-1 text-muted">
-            {d.data.address}
-            {!mine && ` · ${d.data.customer}`}
-          </p>
-        </div>
-        <div className="no-print flex flex-wrap items-end gap-2">
+      <PageHead
+        back={mine ? ['/konto', t('Meine Entwürfe', 'My designs')] : ['/team/entwuerfe', t('Entwürfe', 'Designs')]}
+        title={d.data.name}
+        text={mine ? d.data.address : `${d.data.customer}, ${d.data.address}`}
+      >
           {d.data.versions.length > 1 && (
             <SelectField label={t('Version', 'Version')} value={number ?? d.data.version} onChange={(e) => setNumber(Number(e.target.value))}>
               {d.data.versions.map((v) => (
@@ -89,8 +85,7 @@ export function DesignDetail({ id, user }: { id: string; user: User }) {
               <Trash2 className="size-4" aria-hidden /> {t('Löschen', 'Delete')}
             </Button>
           )}
-        </div>
-      </div>
+      </PageHead>
       {old.error ? <ErrorNotice error={old.error} /> : shown ? <ResultView key={shown.number} design={shown.payload} result={shown.result} /> : <Loading />}
       <Dialog title={t('Angebot anfordern', 'Request a quote')} open={request} onClose={() => setRequest(false)}>
         <RequestForm design={id} address={d.data.address} user={user} />

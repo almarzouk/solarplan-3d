@@ -1,11 +1,12 @@
 'use client';
 
-import { Building, Square, Trash2, TreeDeciduous } from 'lucide-react';
+import clsx from 'clsx';
+import { Building, ChevronDown, Square, Trash2, TreeDeciduous } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { nextId, useDesigner, type Selection, type Tool } from '@/lib/store';
 import type { Box, BuildingGeometry, RoofObstacle, Tree } from '@/lib/types';
-import { Button, NumberField, SelectField } from '../ui';
+import { Button, NumberField, SelectField, tile } from '../ui';
 import { removeSelection } from './data';
 import { useFaceName } from './list-view';
 
@@ -58,8 +59,9 @@ export function StepObstacles({ building }: { building: BuildingGeometry }) {
     ...design.boxes.map((o) => ({ type: 'box' as const, id: o.id, label: `${t('Nachbargebäude', 'Neighbouring building')} ${o.id}` })),
   ];
   return (
-    <div className="grid gap-6">
-      <section className="grid gap-2">
+    <div className="grid gap-7">
+      <h2 className="text-3xl font-extrabold">{t('Was steht im Weg?', 'What is in the way?')}</h2>
+      <section className="grid gap-3">
         <h3 className="text-sm font-semibold">{t('Auf dem Dach', 'On the roof')}</h3>
         <div className="grid grid-cols-3 gap-2">
           {tools.map(([value, label, icon]) => (
@@ -68,7 +70,7 @@ export function StepObstacles({ building }: { building: BuildingGeometry }) {
               type="button"
               aria-pressed={tool === value}
               onClick={() => set({ tool: tool === value ? 'select' : value })}
-              className="flex min-h-20 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-[#81949b] bg-white px-1 text-center text-sm leading-tight font-semibold hover:border-petrol-600 aria-pressed:border-petrol-600 aria-pressed:bg-petrol-600 aria-pressed:text-white"
+              className={tile}
             >
               {icon}
               {label}
@@ -96,27 +98,28 @@ export function StepObstacles({ building }: { building: BuildingGeometry }) {
           )}
         </SelectField>
       </section>
-      <section className="grid gap-2">
+      <section className="grid gap-3">
         <h3 className="text-sm font-semibold">{t('In der Umgebung (wirft Schatten)', 'Around the house (casts shade)')}</h3>
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={addTree} disabled={design.trees.length >= 20}>
+          <button type="button" className={tile} onClick={addTree} disabled={design.trees.length >= 20}>
             <TreeDeciduous className="size-5" aria-hidden /> {t('Baum', 'Tree')}
-          </Button>
-          <Button variant="secondary" onClick={addBox} disabled={design.boxes.length >= 20}>
+          </button>
+          <button type="button" className={tile} onClick={addBox} disabled={design.boxes.length >= 20}>
             <Building className="size-5" aria-hidden /> {t('Gebäude', 'Building')}
-          </Button>
+          </button>
         </div>
       </section>
       {items.length > 0 && (
-        <section className="grid gap-2">
+        <section className="grid gap-3">
           <h3 className="text-sm font-semibold">{t('Eingetragen', 'Added')}</h3>
-          <ul className="grid gap-1">
+          <ul className="grid gap-2">
             {items.map((i) => {
               const on = selection?.type === i.type && selection.id === i.id;
               return (
-                <li key={i.type + i.id} className="rounded-lg border border-line">
-                  <button type="button" aria-expanded={on} onClick={() => select(on ? null : { type: i.type, id: i.id })} className="flex min-h-11 w-full cursor-pointer items-center px-3 text-left text-sm font-semibold hover:bg-petrol-50">
+                <li key={i.type + i.id} className={clsx('rounded-2xl bg-surface', on && 'ring-2 ring-ink')}>
+                  <button type="button" aria-expanded={on} onClick={() => select(on ? null : { type: i.type, id: i.id })} className="flex min-h-12 w-full cursor-pointer items-center justify-between rounded-2xl px-4 text-left text-sm font-semibold hover:bg-surface-2">
                     {i.label}
+                    <ChevronDown className={clsx('size-4.5 transition-transform', on && 'rotate-180')} aria-hidden />
                   </button>
                   {on && <ItemForm type={i.type} id={i.id} />}
                 </li>
@@ -147,7 +150,7 @@ export function ItemForm({ type, id }: { type: 'roof_obstacle' | 'tree' | 'box';
         : { w: [t('Breite', 'Width'), 0.1, 50, 0.1], h: [t('Länge', 'Length'), 0.1, 50, 0.1], ...((item as unknown as RoofObstacle).kind === 'window' ? {} : { height: [t('Höhe über Dach', 'Height above roof'), 0, 10, 0.1] }) }),
   } as Record<string, Limits>;
   return (
-    <div className="grid grid-cols-2 gap-3 border-t border-line p-3">
+    <div className="grid grid-cols-2 gap-3 px-4 pt-1 pb-4">
       {Object.entries(fields).map(([k, [label, min, max, step, unit]]) => (
         <NumberField
           key={k}

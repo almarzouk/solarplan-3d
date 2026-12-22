@@ -43,7 +43,7 @@ interface State {
   tool: Tool;
   selection: Selection;
   draft: { face: string; points: Vec2[] } | null;
-  sun: { day: number; hour: number; on: boolean };
+  sun: { day: number; hour: number };
   /** Change the design. Consecutive changes with the same tag count as one undo step (sliders, dragging). */
   change: (fn: (d: Design) => Design, tag?: string) => void;
   undo: () => void;
@@ -70,7 +70,7 @@ export const useDesigner = create<State>()(
   tool: 'select',
   selection: null,
   draft: null,
-  sun: { day: 172, hour: 13, on: true },
+  sun: { day: 134, hour: 15.5 },
   change: (fn, tag) =>
     set((s) => {
       const design = fn(s.design);
@@ -112,6 +112,20 @@ export const nextId = (prefix: string, items: { id: string }[]) => {
 
 /** A new building shape makes old positions on the roof meaningless. */
 export const clearRoof = (d: Design): Design => ({ ...d, modules: [], areas: [], roof_obstacles: [] });
+
+/** Home and business start with a typical building, its usual consumption and price. */
+export function withSegment(d: Design, segment: Design['segment']): Design {
+  if (d.segment === segment) return d;
+  const business = segment === 'business';
+  return clearRoof({
+    ...d,
+    segment,
+    building: business ? { source: 'manual', footprint: rectangle(32, 18, 180), roof: 'flat', eave_height: 7, pitch: 0, azimuth: 180, party_edges: [] } : emptyDesign().building,
+    demand: { ...d.demand, kind: business ? 'business' : 'household', annual_kwh: business ? 45000 : 4000, meter_id: null, heat_pump: null, car: null },
+    battery_kwh: business ? 0 : 10,
+    price_ct: business ? 23 : 33,
+  });
+}
 
 export const patchModules = (d: Design, ids: string[], fn: (m: Module) => Module): Design => ({
   ...d,

@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSave } from '@/components/team/use-save';
-import { Badge, Button, Card, Dialog, ErrorNotice, Loading, NumberField, Table, td, TextField } from '@/components/ui';
+import { Badge, Button, Check, Dialog, ErrorNotice, Loading, NumberField, PageHead, Table, td, TextField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { date, eur, num } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
@@ -18,8 +18,15 @@ interface Prices {
   inverter_replacement_base: number;
   inverter_replacement_per_kw: number;
 }
+interface Item {
+  code: string;
+  kind: 'module' | 'inverter' | 'battery';
+  name: string;
+  is_active: boolean;
+  data: Record<string, number>;
+}
 interface Catalog {
-  items: { code: string; kind: 'module' | 'inverter' | 'battery'; name: string; is_active: boolean; data: Record<string, number> }[];
+  items: Item[];
   price_lists: { code: string; valid_from: string; data: Prices }[];
 }
 
@@ -32,58 +39,111 @@ export default function Page() {
   const [open, setOpen] = useState(false);
   if (q.error) return <ErrorNotice error={q.error} retry={() => void q.refetch()} />;
   if (!q.data) return <Loading />;
-  const kinds = { module: t('Module', 'Modules'), inverter: t('Wechselrichter', 'Inverters'), battery: t('Speicher', 'Batteries') };
+  const [current, ...earlier] = q.data.price_lists;
+  const of = (kind: Item['kind']) => q.data.items.filter((i) => i.kind === kind);
+  const lines: [string, string][] = current
+    ? [
+        [t('Grundpreis', 'Base price'), eur(current.data.base_eur, locale)],
+        ...current.data.pv_tiers.map((x): [string, string] => [t(`Anlage bis ${num(x.to_kwp, locale)} kWp`, `System up to ${num(x.to_kwp, locale)} kWp`), `${eur(x.eur_per_kwp, locale)}/kWp`]),
+        [t('Zuschlag Flachdach', 'Flat roof surcharge'), `${eur(current.data.flat_mount_per_kwp, locale)}/kWp`],
+        [t('Speicher', 'Battery'), `${eur(current.data.battery_base, locale)} + ${eur(current.data.battery_per_kwh, locale)}/kWh`],
+      ]
+    : [];
+  const row = (i: Item, data: string) => (
+    <li key={i.code} className="border-b border-line">
+      {admin ? (
+        <Check label={i.name} hint={`${data}, ${i.code}`} checked={i.is_active} onChange={(is_active) => !busy && void save(`/admin/catalog/${i.code}`, 'PATCH', { is_active })} />
+      ) : (
+        <span className="flex min-h-14 items-center justify-between gap-4 py-1.5">
+          <span>
+            <span className="block text-sm font-semibold">{i.name}</span>
+            <span className="block text-sm text-muted">
+              {data}, {i.code}
+            </span>
+          </span>
+          {!i.is_active && <Badge>{t('aus', 'off')}</Badge>}
+        </span>
+      )}
+    </li>
+  );
   return (
-    <div className="grid gap-10">
+    <div className="grid gap-14">
       <section>
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-3xl font-bold">{t('Katalog und Preise', 'Catalogue and prices')}</h1>
+        <PageHead title={t('Katalog und Preise', 'Catalogue and prices')} text={t('Preislisten werden nie geändert. Eine neue Liste löst die alte ab ihrem Datum ab; alte Ergebnisse behalten ihre Preise.', 'Price lists are never edited. A new list replaces the old one from its date; earlier results keep their prices.')}>
           {admin && <Button onClick={() => setOpen(true)}>{t('Neue Preisliste', 'New price list')}</Button>}
-        </div>
-        <p className="mb-4 max-w-prose text-muted">{t('Preislisten werden nie geändert. Eine neue Liste löst die alte ab ihrem Datum ab; alte Ergebnisse behalten ihre Preise.', 'Price lists are never edited. A new list replaces the old one from its date; earlier results keep their prices.')}</p>
-        <Card className="p-0">
-          <Table label={t('Preislisten', 'Price lists')} head={[t('Liste', 'List'), t('Gültig ab', 'Valid from'), t('Grundpreis', 'Base'), t('Anlage je kWp', 'System per kWp'), t('Speicher', 'Battery')]}>
-            {q.data.price_lists.map((p) => (
-              <tr key={p.code}>
-                <td className={`${td} font-semibold`}>{p.code}</td>
-                <td className={td}>{date(p.valid_from, locale)}</td>
-                <td className={`${td} tabular`}>{eur(p.data.base_eur, locale)}</td>
-                <td className={`${td} tabular`}>
-                  {p.data.pv_tiers.map((x) => (
-                    <span key={x.to_kwp} className="block">{t('bis', 'up to')} {num(x.to_kwp, locale)} kWp: {eur(x.eur_per_kwp, locale)}</span>
-                  ))}
-                </td>
-                <td className={`${td} tabular`}>{eur(p.data.battery_base, locale)} + {eur(p.data.battery_per_kwh, locale)}/kWh</td>
-              </tr>
-            ))}
-          </Table>
-        </Card>
+        </PageHead>
+        {current && (
+          <div className="grid gap-x-12 gap-y-5 rounded-3xl bg-surface p-5 sm:p-7 lg:grid-cols-[15rem_minmax(0,1fr)]">
+            <div>
+              <h2 className="text-2xl font-bold">{current.code}</h2>
+              <p className="mt-1 text-muted">{t(`Gültig ab ${date(current.valid_from, locale)}`, `Valid from ${date(current.valid_from, locale)}`)}</p>
+            </div>
+            <dl className="grid gap-x-12 sm:grid-cols-2">
+              {lines.map(([k, v]) => (
+                <div key={k} className="flex items-baseline justify-between gap-4 border-b border-line py-2.5">
+                  <dt>{k}</dt>
+                  <dd className="font-bold whitespace-nowrap">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+        {earlier.length > 0 && (
+          <div className="mt-6">
+            <Table label={t('Weitere Preislisten', 'Other price lists')} head={[t('Liste', 'List'), t('Gültig ab', 'Valid from'), t('Grundpreis', 'Base'), t('Anlage je kWp', 'System per kWp')]}>
+              {earlier.map((p) => (
+                <tr key={p.code}>
+                  <td className={`${td} font-semibold`}>{p.code}</td>
+                  <td className={td}>{date(p.valid_from, locale)}</td>
+                  <td className={td}>{eur(p.data.base_eur, locale)}</td>
+                  <td className={td}>{p.data.pv_tiers.map((x) => eur(x.eur_per_kwp, locale)).join(', ')}</td>
+                </tr>
+              ))}
+            </Table>
+          </div>
+        )}
       </section>
       {!!error && !open && <ErrorNotice error={error} />}
-      {(['module', 'inverter', 'battery'] as const).map((kind) => (
-        <section key={kind}>
-          <h2 className="mb-3 text-xl font-bold">{kinds[kind]}</h2>
-          <Card className="p-0">
-            <Table label={kinds[kind]} head={[t('Artikel', 'Item'), t('Kennung', 'Code'), t('Daten', 'Data'), t('Status', 'Status'), '']}>
-              {q.data.items
-                .filter((i) => i.kind === kind)
-                .map((i) => (
-                  <tr key={i.code}>
-                    <td className={`${td} font-semibold`}>{i.name}</td>
-                    <td className={td}>{i.code}</td>
-                    <td className={`${td} tabular`}>{kind === 'module' ? `${i.data.watt_peak} Wp, ${num(i.data.width, locale, 3)} × ${num(i.data.height, locale, 3)} m` : kind === 'inverter' ? `${i.data.ac_kw} kW` : `${num(i.data.capacity_kwh, locale, 1)} kWh`}</td>
-                    <td className={td}>{i.is_active ? <Badge tone="ok">{t('aktiv', 'active')}</Badge> : <Badge>{t('aus', 'off')}</Badge>}</td>
-                    <td className={`${td} text-right`}>{admin && <Button small variant="secondary" disabled={busy} aria-label={`${i.name}: ${i.is_active ? t('Abschalten', 'Turn off') : t('Aktivieren', 'Activate')}`} onClick={() => void save(`/admin/catalog/${i.code}`, 'PATCH', { is_active: !i.is_active })}>{i.is_active ? t('Abschalten', 'Turn off') : t('Aktivieren', 'Activate')}</Button>}</td>
-                  </tr>
-                ))}
-            </Table>
-          </Card>
-        </section>
-      ))}
+      <section>
+        <h2 className="mb-5 text-2xl font-bold">{t('Module', 'Modules')}</h2>
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {of('module').map((i) => (
+            <li key={i.code} className="flex items-center gap-5 rounded-3xl bg-surface p-5">
+              <ModulePicture width={i.data.width} height={i.data.height} />
+              <div className="grow">
+                <p className="leading-snug font-bold">{i.name}</p>
+                <p className="mt-1 text-sm text-muted">
+                  {num(i.data.width, locale, 3)} × {num(i.data.height, locale, 3)} m, {i.code}
+                </p>
+                {admin ? <Check label={t('Im Angebot', 'On offer')} checked={i.is_active} onChange={(is_active) => !busy && void save(`/admin/catalog/${i.code}`, 'PATCH', { is_active })} /> : !i.is_active && <Badge>{t('aus', 'off')}</Badge>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h2 className="mb-3 text-2xl font-bold">{t('Wechselrichter', 'Inverters')}</h2>
+        <ul className="grid gap-x-10 border-t border-line sm:grid-cols-2 xl:grid-cols-3">{of('inverter').map((i) => row(i, `${num(i.data.ac_kw, locale)} kW`))}</ul>
+      </section>
+      <section>
+        <h2 className="mb-3 text-2xl font-bold">{t('Speicher', 'Batteries')}</h2>
+        <ul className="grid gap-x-10 border-t border-line sm:grid-cols-2 xl:grid-cols-3">{of('battery').map((i) => row(i, `${num(i.data.capacity_kwh, locale, 1)} kWh`))}</ul>
+      </section>
       <Dialog title={t('Neue Preisliste', 'New price list')} open={open} onClose={() => setOpen(false)}>
         <PriceForm start={q.data.price_lists[0]?.data} busy={busy} error={error} onSave={async (b) => (await save('/admin/price-lists', 'POST', b)) && setOpen(false)} />
       </Dialog>
     </div>
+  );
+}
+
+/** The module in its true proportions, six cells wide. */
+function ModulePicture({ width, height }: { width: number; height: number }) {
+  return (
+    <svg viewBox={`-0.02 -0.02 ${width + 0.04} ${height + 0.04}`} className="h-28 shrink-0" aria-hidden>
+      <rect width={width} height={height} rx="0.02" fill="#1d2c4d" />
+      <path d={[1, 2, 3, 4, 5].map((k) => `M${(width * k) / 6} 0V${height}`).join('') + Array.from({ length: 9 }, (_, k) => `M0 ${(height * (k + 1)) / 10}H${width}`).join('')} stroke="#5b6c93" strokeWidth="0.008" />
+      <path d={`M0 ${height / 2}H${width}`} stroke="#8d9cc0" strokeWidth="0.018" />
+    </svg>
   );
 }
 

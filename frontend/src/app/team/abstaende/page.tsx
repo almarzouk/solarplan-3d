@@ -1,9 +1,10 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { useSave } from '@/components/team/use-save';
-import { Badge, Button, Card, Check, Dialog, ErrorNotice, Loading, NumberField, Table, td, TextField } from '@/components/ui';
+import { Badge, Button, Check, Dialog, ErrorNotice, Loading, NumberField, PageHead, Table, td, TextField, WIDE } from '@/components/ui';
 import { api } from '@/lib/api';
 import { num } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
@@ -27,22 +28,19 @@ export default function Page() {
   if (!q.data) return <Loading />;
   return (
     <>
-      <h1 className="mb-2 text-3xl font-bold">{t('Abstandsregeln', 'Spacing rules')}</h1>
-      <p className="mb-6 max-w-prose text-muted">{t('Abstände der Module zum Dachrand, zu Hindernissen und zur Brandwand je Bundesland. Unbestätigte Werte sind Vorsichtswerte und werden im Ergebnis so benannt.', 'Module clearances to the roof edge, obstacles and party walls per federal state. Unconfirmed values are cautious defaults and labelled as such in results.')}</p>
-      <Card className="p-0">
-        <Table label={t('Abstandsregeln', 'Spacing rules')} head={[t('Bundesland', 'Federal state'), t('Rand', 'Edge'), t('Hindernis', 'Obstacle'), t('Brandwand', 'Party wall'), t('Status', 'Status'), '']}>
+      <PageHead title={t('Abstandsregeln', 'Spacing rules')} text={t('Abstände der Module zum Dachrand, zu Hindernissen und zur Brandwand je Bundesland. Unbestätigte Werte sind Vorsichtswerte und werden im Ergebnis so benannt.', 'Module clearances to the roof edge, obstacles and party walls per federal state. Unconfirmed values are cautious defaults and labelled as such in results.')} />
+        <Table label={t('Abstandsregeln', 'Spacing rules')} head={[t('Bundesland', 'Federal state'), t('Rand (m)', 'Edge (m)'), t('Hindernis (m)', 'Obstacle (m)'), t('Brandwand (m)', 'Party wall (m)'), [t('Status', 'Status'), WIDE], '']}>
           {q.data.map((r) => (
             <tr key={r.state}>
               <td className={`${td} font-semibold`}>{r.name}</td>
-              <td className={`${td} tabular`}>{num(r.edge_m, locale, 2)} m</td>
-              <td className={`${td} tabular`}>{num(r.obstacle_m, locale, 2)} m</td>
-              <td className={`${td} tabular`}>{num(r.party_wall_m, locale, 2)} m</td>
-              <td className={td}>{r.confirmed ? <Badge tone="ok">{t('bestätigt', 'confirmed')}</Badge> : <Badge tone="warn">{t('Vorsichtswert', 'cautious default')}</Badge>}</td>
-              <td className={`${td} text-right`}><Button small variant="secondary" aria-label={t(`${r.name} bearbeiten`, `Edit ${r.name}`)} onClick={() => setEdit(r)}>{t('Bearbeiten', 'Edit')}</Button></td>
+              <td className={td}>{num(r.edge_m, locale, 2)}</td>
+              <td className={td}>{num(r.obstacle_m, locale, 2)}</td>
+              <td className={td}>{num(r.party_wall_m, locale, 2)}</td>
+              <td className={`${td} ${WIDE}`}>{r.confirmed ? <Badge tone="ok">{t('bestätigt', 'confirmed')}</Badge> : <Badge tone="warn">{t('Vorsichtswert', 'cautious default')}</Badge>}</td>
+              <td className={`${td} text-right`}><Button small icon variant="secondary" aria-label={t(`${r.name} bearbeiten`, `Edit ${r.name}`)} title={t('Bearbeiten', 'Edit')} onClick={() => setEdit(r)}><Pencil className="size-4" aria-hidden /></Button></td>
             </tr>
           ))}
         </Table>
-      </Card>
       <Dialog title={edit?.name ?? ''} open={!!edit} onClose={() => setEdit(null)}>
         {edit && (
           <form

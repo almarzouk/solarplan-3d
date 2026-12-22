@@ -70,7 +70,7 @@ export function SitePicker() {
     <div className="grid gap-3">
       <form onSubmit={submit} className="grid grid-cols-[1fr_auto] items-end gap-2" role="search">
         <TextField label={t('Adresse suchen', 'Find an address')} value={query} maxLength={120} autoComplete="off" placeholder={t('Straße, Hausnummer, Ort', 'Street, number, town')} onChange={(e) => setQuery(e.target.value)} />
-        <Button type="submit" variant="secondary" busy={search.isPending} aria-label={t('Suchen', 'Search')}>
+        <Button type="submit" variant="dark" icon busy={search.isPending} aria-label={t('Suchen', 'Search')}>
           {!search.isPending && <Search className="size-5" aria-hidden />}
         </Button>
       </form>
@@ -79,8 +79,8 @@ export function SitePicker() {
         <div className="grid gap-1.5" role="status">
           {search.data.items.length === 0 && <p className="text-sm">{t('Keine Adresse gefunden. Prüfen Sie die Schreibweise oder wählen Sie unten einen Ort.', 'No address found. Check the spelling or choose a place below.')}</p>}
           {search.data.items.map((a) => (
-            <button key={`${a.lat}${a.lon}`} type="button" onClick={() => choose(a)} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-left text-sm font-semibold hover:border-petrol-600 hover:bg-petrol-50">
-              <MapPin className="size-4 shrink-0 text-petrol-600" aria-hidden /> {a.label}
+            <button key={`${a.lat}${a.lon}`} type="button" onClick={() => choose(a)} className="flex min-h-12 cursor-pointer items-center gap-2.5 rounded-2xl bg-surface px-4 py-2 text-left text-sm font-semibold hover:bg-sun-soft">
+              <MapPin className="size-4 shrink-0 text-ink" aria-hidden /> {a.label}
             </button>
           ))}
           <OsmCredit />
@@ -104,12 +104,12 @@ export function SitePicker() {
           {items.length > 0 && (
             <>
               <p className="text-sm">{t('Klicken Sie auf Ihr Gebäude:', 'Click your building:')}</p>
-              <svg viewBox="-46 -46 92 92" className="aspect-square w-full rounded-xl border border-line bg-[#eef2ea]" role="group" aria-label={t('Lageplan, Norden ist oben', 'Site plan, north is up')}>
+              <svg viewBox="-46 -46 92 92" className="aspect-square w-full rounded-2xl bg-[#dde6d1]" role="group" aria-label={t('Lageplan, Norden ist oben', 'Site plan, north is up')}>
                 {items.map((b, i) => (
                   <g key={b.id} role="button" tabIndex={0} aria-pressed={chosen === b.id} aria-label={label(b, i)} className="group cursor-pointer outline-none" onClick={() => pick(b)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(b); } }}>
-                    <polygon points={points(b.footprint)} strokeWidth={0.5} className="fill-[#c9cfcb] stroke-[#6b797e] group-hover:fill-[#a9d2d0] group-focus-visible:stroke-[#10242b] group-focus-visible:[stroke-width:1.2] group-aria-pressed:fill-[#0f6b70]" />
+                    <polygon points={points(b.footprint)} strokeWidth={0.5} className="fill-white stroke-[#7d8981] group-hover:fill-sun group-focus-visible:stroke-ink group-focus-visible:[stroke-width:1.2] group-aria-pressed:fill-ink" />
                     {b.roofs.map((r, k) => (
-                      <polygon key={k} points={points(r)} fill="none" stroke="#6b797e" strokeWidth={0.15} pointerEvents="none" />
+                      <polygon key={k} points={points(r)} fill="none" stroke="#7d8981" strokeWidth={0.15} pointerEvents="none" />
                     ))}
                   </g>
                 ))}

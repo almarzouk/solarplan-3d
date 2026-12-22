@@ -1,6 +1,7 @@
 'use client';
 
-import { HardHat, Home, Ruler, Settings } from 'lucide-react';
+import clsx from 'clsx';
+import { ArrowRight, HardHat, Home, Ruler, Settings } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/api';
@@ -9,7 +10,8 @@ import { homeOf, useSignedIn } from '@/lib/session';
 import type { Role, User } from '@/lib/types';
 import { ErrorNotice } from './ui';
 
-export function DemoLogins({ next }: { next?: string }) {
+/** `tinted`: for a white page. */
+export function DemoLogins({ next, tinted }: { next?: string; tinted?: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
   const signedIn = useSignedIn();
@@ -33,17 +35,18 @@ export function DemoLogins({ next }: { next?: string }) {
     }
   };
   return (
-    <div className="grid gap-3">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
+    <div className="grid content-start gap-3">
+      <div className={clsx('grid divide-y overflow-hidden rounded-3xl', tinted ? 'divide-white bg-surface' : 'divide-line bg-white')}>
         {roles.map(([role, name, text, Icon]) => (
-          <button key={role} type="button" disabled={!!busy} aria-busy={busy === role || undefined} onClick={() => go(role)} className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-white p-4 text-left transition-colors hover:border-petrol-600 disabled:opacity-60">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-petrol-50 text-petrol-700">
-              <Icon className="size-5" aria-hidden />
+          <button key={role} type="button" disabled={!!busy} aria-busy={busy === role || undefined} onClick={() => go(role)} className="group flex cursor-pointer items-center gap-4 p-4 text-left transition-colors hover:bg-sun-soft focus-visible:-outline-offset-4 disabled:opacity-60 sm:gap-5 sm:p-5">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sun">
+              <Icon className="size-5.5" aria-hidden />
             </span>
-            <span>
-              <span className="block font-semibold">{t(`Als ${name} ansehen`, `View as ${name.toLowerCase()}`)}</span>
-              <span className="text-sm text-muted">{text}</span>
+            <span className="grow">
+              <span className="block text-lg leading-snug font-bold">{t(`Als ${name} ansehen`, `View as ${name.toLowerCase()}`)}</span>
+              <span className="text-muted">{text}</span>
             </span>
+            <ArrowRight className="size-5 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden />
           </button>
         ))}
       </div>

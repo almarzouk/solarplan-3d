@@ -40,6 +40,13 @@ One Zustand store holds the design payload, exactly as the API expects it, and s
 all read and write that store. Geometry shown on screen comes from the API, so the picture and the calculation cannot drift apart. The canvas only
 renders when something changes.
 
+One scene (`frontend/src/components/scene`) draws the building for the landing page, the designer and the result. Roof, modules and obstacles are the
+geometry from the API; windows, tiles, garden and fields are decoration and never enter a calculation. The sun and the light stand where they are at
+the chosen place, day and hour.
+
+The example figures on the landing page are calculated, never written by hand. `frontend/tools/make-example.mjs` lets a running API calculate the house, then
+`engine/tools/landing_figures.py` adds one recorded day and the comparison with PVGIS. Run both, in this order, after a change to the engine.
+
 ## Documents
 
 PDFs are made with [Typst](https://typst.app) from the templates in `api/app/assets`. Text that people entered is passed as data and printed as it is; it is

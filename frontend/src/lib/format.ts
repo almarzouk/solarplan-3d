@@ -2,12 +2,12 @@ import type { Locale } from './i18n';
 
 const tag = (l: Locale) => (l === 'en' ? 'en-GB' : 'de-DE');
 
-export const num = (v: number, l: Locale, digits = 0) =>
-  new Intl.NumberFormat(tag(l), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
-export const eur = (v: number, l: Locale, digits = 0) =>
-  new Intl.NumberFormat(tag(l), { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
-export const pct = (v: number, l: Locale, digits = 0) =>
-  new Intl.NumberFormat(tag(l), { style: 'percent', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
+/** A real minus sign instead of the hyphen that `Intl` writes. */
+const write = (v: number, l: Locale, digits: number, style?: Intl.NumberFormatOptions) =>
+  new Intl.NumberFormat(tag(l), { ...style, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v).replace('-', '−');
+export const num = (v: number, l: Locale, digits = 0) => write(v, l, digits);
+export const eur = (v: number, l: Locale, digits = 0) => write(v, l, digits, { style: 'currency', currency: 'EUR' });
+export const pct = (v: number, l: Locale, digits = 0) => write(v, l, digits, { style: 'percent' });
 export const date = (v: string, l: Locale) =>
   new Intl.DateTimeFormat(tag(l), { dateStyle: 'medium', timeZone: 'Europe/Berlin' }).format(new Date(v));
 export const dateTime = (v: string, l: Locale) =>

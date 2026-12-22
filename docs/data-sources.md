@@ -11,6 +11,9 @@
 | [Nominatim](https://operations.osmfoundation.org/policies/nominatim/), OpenStreetMap | Address search: only after a click, from the server, cached, at most one request per second | © OpenStreetMap contributors, ODbL |
 
 The font in the PDFs is [Instrument Sans](https://github.com/Instrument/instrument-sans) under the SIL Open Font License (`api/app/assets/fonts/OFL.txt`).
+The website uses [Mona Sans](https://github.com/github/mona-sans), also under the SIL Open Font License, installed as an npm package.
+
+The pictures in `frontend/public/bilder` are rendered from the site's own 3D scene.
 
 The building extract is not part of this repository. `api/tests/fixtures/lod2_bonn.gml` holds five buildings from the NRW data for the tests.
 

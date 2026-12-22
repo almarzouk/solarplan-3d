@@ -1,57 +1,72 @@
 'use client';
 
+import { BookOpenText, CalendarDays, ClipboardList, Coins, House, LayoutGrid, Package, Ruler, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Guard } from '@/components/guard';
 import { Header } from '@/components/shell';
 import { useI18n } from '@/lib/i18n';
-import { useUser } from '@/lib/session';
 import type { Role } from '@/lib/types';
 
 export default function TeamLayout({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const path = usePathname();
-  const installer = useUser().user?.role === 'installer';
-  const items: [string, string, Role[]][] = [
-    ['/team', installer ? t('Meine Termine', 'My appointments') : t('Übersicht', 'Overview'), ['planner', 'installer', 'admin']],
-    ['/team/vorgaenge', t('Vorgänge', 'Orders'), ['planner', 'admin']],
-    ['/team/entwuerfe', t('Entwürfe', 'Designs'), ['planner', 'admin']],
-    ['/team/katalog', t('Katalog und Preise', 'Catalogue and prices'), ['planner', 'admin']],
-    ['/team/tarife', t('Einspeiseregeln', 'Feed-in rules'), ['planner', 'admin']],
-    ['/team/abstaende', t('Abstandsregeln', 'Spacing rules'), ['planner', 'admin']],
-    ['/team/nutzer', t('Nutzer', 'Users'), ['admin']],
-    ['/team/protokoll', t('Protokoll', 'Audit log'), ['admin']],
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the menu scrolls sideways: keep the current page in sight.
+  useEffect(() => {
+    const on = nav.current?.querySelector<HTMLElement>('[aria-current=page]');
+    if (on) nav.current?.scrollTo({ left: on.offsetLeft - (nav.current.clientWidth - on.offsetWidth) / 2 });
+  }, [path]);
+  const office: Role[] = ['planner', 'admin'];
+  const items: [string, typeof House, string, Role[]][] = [
+    ['/team', LayoutGrid, t('Übersicht', 'Overview'), office],
+    ['/team', CalendarDays, t('Meine Termine', 'My appointments'), ['installer']],
+    ['/team/vorgaenge', ClipboardList, t('Vorgänge', 'Orders'), office],
+    ['/team/entwuerfe', House, t('Entwürfe', 'Designs'), office],
+    ['/team/katalog', Package, t('Katalog und Preise', 'Catalogue and prices'), office],
+    ['/team/tarife', Coins, t('Einspeiseregeln', 'Feed-in rules'), office],
+    ['/team/abstaende', Ruler, t('Abstandsregeln', 'Spacing rules'), office],
+    ['/team/nutzer', Users, t('Nutzer', 'Users'), ['admin']],
+    ['/team/protokoll', BookOpenText, t('Protokoll', 'Audit log'), ['admin']],
   ];
+  const roles: Partial<Record<Role, string>> = { planner: t('Planung', 'Planning'), installer: t('Montage', 'Installation'), admin: t('Verwaltung', 'Administration') };
   return (
     <div className="flex min-h-dvh flex-col">
-      <Header />
-      <main id="inhalt" className="mx-auto w-full max-w-7xl grow px-4 py-8 sm:px-6">
-        <Guard roles={['planner', 'installer', 'admin']}>
-          {(u) => (
-            <div className="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
-              <nav aria-label={t('Teambereich', 'Team area')} className="no-print -mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-                <p className="mb-2 px-3 text-sm text-muted max-lg:hidden">{u.name}</p>
+      <Header wide />
+      <Guard main roles={['planner', 'installer', 'admin']}>
+        {(u) => (
+          <div className="grow lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+            <nav ref={nav} aria-label={t('Teambereich', 'Team area')} className="no-print relative bg-surface max-lg:overflow-x-auto max-lg:[scrollbar-width:none]">
+              <div className="flex gap-1 p-2.5 lg:sticky lg:top-16 lg:grid lg:p-4">
+                <p className="px-3 pt-2 pb-4 leading-snug max-lg:hidden">
+                  <span className="font-bold">{u.name}</span>
+                  <br />
+                  <span className="text-sm text-muted">{roles[u.role]}</span>
+                </p>
                 <ul className="flex gap-1 lg:grid">
                   {items
-                    .filter((i) => i[2].includes(u.role))
-                    .map(([href, label]) => {
-                      const on = href === '/team' ? path === href : path.startsWith(href);
-                      return (
-                        <li key={href}>
-                          <Link href={href} aria-current={on ? 'page' : undefined} className="block rounded-lg px-3 py-2.5 text-[0.95rem] font-medium whitespace-nowrap hover:bg-petrol-50 aria-[current=page]:bg-petrol-600 aria-[current=page]:text-white">
-                            {label}
-                          </Link>
-                        </li>
-                      );
-                    })}
+                    .filter((i) => i[3].includes(u.role))
+                    .map(([href, Icon, label]) => (
+                      <li key={href}>
+                        <Link
+                          href={href}
+                          aria-current={(href === '/team' ? path === href || path.startsWith('/team/termine') : path.startsWith(href)) ? 'page' : undefined}
+                          className="flex min-h-11 items-center gap-3 rounded-xl px-3.5 font-medium whitespace-nowrap transition-colors hover:bg-surface-2 aria-[current=page]:bg-ink aria-[current=page]:text-white"
+                        >
+                          <Icon className="size-5 shrink-0" aria-hidden /> {label}
+                        </Link>
+                      </li>
+                    ))}
                 </ul>
-              </nav>
-              <div className="min-w-0">{children}</div>
-            </div>
-          )}
-        </Guard>
-      </main>
+              </div>
+            </nav>
+            <main id="inhalt" className="mx-auto w-full max-w-[80rem] px-4 pt-8 pb-16 sm:px-8 lg:px-12 lg:pt-12">
+              {children}
+            </main>
+          </div>
+        )}
+      </Guard>
     </div>
   );
 }

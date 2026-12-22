@@ -1,13 +1,13 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Pencil, Printer, Save } from 'lucide-react';
+import { ArrowRight, Pencil, Printer, Save } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ResultView } from '@/components/result-view';
 import { PageShell } from '@/components/shell';
-import { Button, Card, Dialog, ErrorNotice, LinkButton, Loading, Notice, TextField } from '@/components/ui';
+import { Button, Dialog, ErrorNotice, LinkButton, Loading, Notice, TextField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useUser } from '@/lib/session';
@@ -22,6 +22,7 @@ export default function Page() {
   const savedAs = useDesigner((s) => s.savedAs);
   const own = savedAs && !savedAs.order ? savedAs : null;
   const order = savedAs?.order && user && ['planner', 'admin'].includes(user.role) ? savedAs : null;
+  const canSave = !user || user.role === 'customer' || !!order;
   const [open, setOpen] = useState(false);
   const q = useQuery({
     queryKey: ['simulation', id],
@@ -35,24 +36,24 @@ export default function Page() {
   };
   return (
     <PageShell>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
         <div>
-          <h1 className="text-3xl font-bold sm:text-4xl">{t('Ihr Ergebnis', 'Your result')}</h1>
-          {sim?.input.location.label && <p className="mt-1 text-muted">{sim.input.location.label}</p>}
+          <h1 className="text-4xl font-extrabold sm:text-5xl">{t('Ihr Ergebnis', 'Your result')}</h1>
+          {sim?.input.location.label && <p className="mt-2 text-lg text-muted">{sim.input.location.label}</p>}
         </div>
         {sim?.status === 'done' && (
           <div className="no-print flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={edit}>
-              <Pencil className="size-4" aria-hidden /> {t('Im Planer ändern', 'Edit in the planner')}
-            </Button>
-            <Button variant="secondary" onClick={() => window.print()}>
-              <Printer className="size-4" aria-hidden /> {t('Drucken', 'Print')}
-            </Button>
-            {(!user || user.role === 'customer' || order) && (
-              <Button onClick={() => setOpen(true)}>
+            {canSave && (
+              <Button onClick={() => setOpen(true)} className="sm:order-1">
                 <Save className="size-4" aria-hidden /> {t('Speichern', 'Save')}
               </Button>
             )}
+            <Button variant="secondary" onClick={edit}>
+              <Pencil className="size-4" aria-hidden /> {t('Ändern', 'Edit')}
+            </Button>
+            <Button variant="secondary" icon onClick={() => window.print()} aria-label={t('Drucken', 'Print')} title={t('Drucken', 'Print')}>
+              <Printer className="size-4.5" aria-hidden />
+            </Button>
           </div>
         )}
       </div>
@@ -67,15 +68,33 @@ export default function Page() {
             : t('Ihr Entwurf ist noch da. Bitte versuchen Sie es noch einmal.', 'Your design is still there. Please try again.')}
         </Notice>
       ) : sim.status !== 'done' ? (
-        <Card className="p-10">
-          <Loading
-            className="py-10 text-lg"
-            label={sim.ahead > 0 ? t(`Noch ${sim.ahead} Berechnungen vor Ihnen …`, `${sim.ahead} calculations ahead of you …`) : t('Wir rechnen mehrere Wetterjahre in 15-Minuten-Schritten durch …', 'Calculating several weather years in 15-minute steps …')}
-          />
-          <p className="text-center text-sm text-muted">{t('Das dauert meist unter einer Minute. Die Seite aktualisiert sich von selbst.', 'This usually takes less than a minute. The page updates by itself.')}</p>
-        </Card>
+        <div role="status" className="grid justify-items-center gap-3 rounded-[2rem] bg-surface px-6 py-16 text-center sm:py-24">
+          <svg viewBox="0 0 320 120" className="mb-5 w-full max-w-md overflow-visible" aria-hidden>
+            <path d="M10 104C80 104 100 16 160 16S240 104 310 104Z" className="fill-ink/8" />
+            <path d="M10 104C80 104 100 16 160 16S240 104 310 104" className="fill-none stroke-ink" strokeWidth="2.5" />
+            <path d="M0 104H320" className="stroke-ink" strokeWidth="1.5" opacity="0.7" />
+            <circle r="13" className="sun-run fill-sun stroke-ink" strokeWidth="2.5" />
+          </svg>
+          <p className="text-2xl font-bold text-balance [font-stretch:110%] sm:text-3xl">
+            {sim.ahead > 0 ? t(`Noch ${sim.ahead} Berechnungen vor Ihnen …`, `${sim.ahead} calculations ahead of you …`) : t('Wir rechnen mehrere Wetterjahre in 15-Minuten-Schritten durch …', 'Calculating several weather years in 15-minute steps …')}
+          </p>
+          <p className="text-muted">{t('Das dauert meist unter einer Minute. Die Seite aktualisiert sich von selbst.', 'This usually takes less than a minute. The page updates by itself.')}</p>
+        </div>
       ) : (
-        <ResultView design={sim.input} result={sim.result!} />
+        <>
+          <ResultView design={sim.input} result={sim.result!} />
+          {canSave && !order && (
+            <div className="no-print mt-20 flex flex-wrap items-center justify-between gap-x-10 gap-y-6 rounded-[2rem] bg-sun px-6 py-10 sm:px-10 sm:py-12">
+              <div className="max-w-2xl">
+                <h2 className="text-3xl font-extrabold sm:text-[2.6rem]">{t('Passt das Ergebnis zu Ihnen?', 'Does this work for you?')}</h2>
+                <p className="mt-3 text-lg text-pretty">{t('Sichern Sie den Entwurf und fordern Sie ein Angebot dazu an. Eine Fachplanung prüft dann Ihr Dach.', 'Keep the design and request a quote for it. A specialist then checks your roof.')}</p>
+              </div>
+              <Button variant="dark" className="min-h-14 px-7 text-lg" onClick={() => setOpen(true)}>
+                {t('Entwurf sichern', 'Keep this design')} <ArrowRight className="size-5" aria-hidden />
+              </Button>
+            </div>
+          )}
+        </>
       )}
       <Dialog title={order ? t(`Version für ${order.name}`, `Version for ${order.name}`) : t('Entwurf speichern', 'Save design')} open={open} onClose={() => setOpen(false)}>
         {!user ? (
@@ -166,7 +185,7 @@ function SaveForm({ simulation, savedAs }: { simulation: string; savedAs: { id: 
         {savedAs && <Button variant="secondary" disabled={busy} onClick={() => void save(true)}>{t('Als eigenen Entwurf', 'As a separate design')}</Button>}
       </div>
       <p className="text-sm text-muted">
-        <Link href="/datenschutz" className="underline">{t('Wie wir gespeicherte Entwürfe behandeln', 'How we treat saved designs')}</Link>
+        <Link href="/datenschutz" className="link">{t('Wie wir gespeicherte Entwürfe behandeln', 'How we treat saved designs')}</Link>
       </p>
     </form>
   );

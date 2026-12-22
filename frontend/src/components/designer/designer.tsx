@@ -1,15 +1,15 @@
 'use client';
 
 import clsx from 'clsx';
-import { ArrowLeft, ArrowRight, Box as Cube, Calculator, List, Map as MapIcon, Redo2, Undo2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Box as Cube, List, Map as MapIcon, Redo2, Undo2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { api } from '@/lib/api';
 import { eur, num } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
 import { DEFAULT_MODULE, MODULE_COLOR } from '@/lib/scene';
-import { nextId, useDesigner, type View } from '@/lib/store';
+import { emptyDesign, nextId, useDesigner, withSegment, type View } from '@/lib/store';
 import type { Module, Simulation } from '@/lib/types';
 import { Header } from '../shell';
 import { Button, ErrorNotice, Loading } from '../ui';
@@ -23,6 +23,21 @@ import { StepObstacles } from './step-obstacles';
 import { TopView } from './top-view';
 
 const Scene = dynamic(() => import('./scene'), { ssr: false, loading: () => <Loading className="absolute inset-0" /> });
+
+/** From this width on the panel floats over the scene; below it the scene stays on top while the form scrolls. */
+const query = '(min-width: 64rem)';
+const useWide = () =>
+  useSyncExternalStore(
+    (on) => {
+      const q = matchMedia(query);
+      q.addEventListener('change', on);
+      return () => q.removeEventListener('change', on);
+    },
+    () => matchMedia(query).matches,
+    () => true,
+  );
+const WIDE = { left: 440, right: 24, top: 76, bottom: 150 };
+const TALL = { top: 62, bottom: 16 };
 
 export function Designer() {
   const { t, locale } = useI18n();
@@ -38,8 +53,18 @@ export function Designer() {
   // The canvas exists only in the browser; the draft in this tab survives a reload or a sign-in.
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    void Promise.resolve(useDesigner.persist.hasHydrated() || useDesigner.persist.rehydrate()).then(() => setReady(true));
+    void Promise.resolve(useDesigner.persist.hasHydrated() || useDesigner.persist.rehydrate()).then(() => {
+      // The link for businesses opens with a hall. A saved design stays as it is; a draft comes back with undo.
+      if (new URLSearchParams(location.search).get('gebaeude') === 'halle') {
+        const s = useDesigner.getState();
+        if (s.savedAs) s.load(withSegment(emptyDesign(), 'business'));
+        else s.change((d) => withSegment(d, 'business'));
+        history.replaceState(null, '', location.pathname);
+      }
+      setReady(true);
+    });
   }, []);
+  const wide = useWide();
 
   const steps = [t('Gebäude', 'Building'), t('Hindernisse', 'Obstacles'), t('Module', 'Modules'), t('Verbrauch', 'Usage')];
   const violations = useMemo(() => (check && !stale ? check.violations : []), [check, stale]);
@@ -108,68 +133,84 @@ export function Designer() {
     `3D view: building with ${design.modules.length} solar modules. The “List” view has the same information as text.`,
   );
 
+  const round = 'grid size-10 cursor-pointer place-items-center rounded-full hover:bg-surface-2 disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent';
+  const beside = 'absolute inset-0 lg:left-[26.5rem]';
+
   return (
-    <div className="flex h-dvh flex-col max-lg:h-auto max-lg:min-h-dvh" onKeyDown={onKey}>
+    <div className="flex min-h-dvh flex-col lg:h-dvh" onKeyDown={onKey}>
       <Header wide />
-      <main id="inhalt" className="flex min-h-0 grow flex-col lg:flex-row">
+      <main id="inhalt" className="relative flex min-h-0 grow flex-col">
         <h1 className="sr-only">{t('Dach planen', 'Plan your roof')}</h1>
-        <div className="relative h-[52dvh] shrink-0 overflow-hidden max-lg:sticky max-lg:top-16 max-lg:z-20 lg:order-2 lg:h-auto lg:shrink lg:grow" onKeyDown={onViewKey} tabIndex={0} role="group" aria-label={t('Zeichenfläche. Pfeiltasten verschieben die Auswahl.', 'Drawing area. Arrow keys move the selection.')}>
-          {!ready || !check ? (
-            error ? (
-              <div className="grid h-full place-items-center p-6">
-                <ErrorNotice error={error} retry={retry} />
+        <div
+          className="shrink-0 focus-visible:-outline-offset-4 max-lg:sticky max-lg:top-16 max-lg:z-20 lg:absolute lg:inset-0"
+          onKeyDown={onViewKey}
+          tabIndex={0}
+          role="group"
+          aria-label={t('Zeichenfläche. Pfeiltasten verschieben die Auswahl.', 'Drawing area. Arrow keys move the selection.')}
+        >
+          <div className={clsx('relative h-[43dvh] overflow-hidden lg:h-full', view === '3d' ? 'bg-linear-to-b from-[#a4c8ea] via-[#dfeaf0] to-[#a9ba88]' : view === 'top' ? 'bg-[#dde6d1]' : 'bg-white')}>
+            {!ready || !check ? (
+              error ? (
+                <div className={clsx(beside, 'grid place-items-center p-6')}>
+                  <ErrorNotice error={error} retry={retry} />
+                </div>
+              ) : (
+                <Loading className={clsx(beside, 'text-ink')} label={t('Gebäude wird aufgebaut …', 'Building the model …')} />
+              )
+            ) : view === '3d' ? (
+              <Scene design={design} building={check.building} size={size} sun={sun} color={color} edit={edit} label={label} inset={wide ? WIDE : TALL} />
+            ) : view === 'top' ? (
+              <div className={beside}>
+                <TopView design={design} building={check.building} size={size} clearance={clearance} color={color} editOutline={step === 0 && tool === 'select'} onFace={actions.clickFace} />
               </div>
             ) : (
-              <Loading className="h-full" label={t('Gebäude wird aufgebaut …', 'Building the model …')} />
-            )
-          ) : view === '3d' ? (
-            <Scene design={design} building={check.building} size={size} sun={sun} color={color} edit={edit} label={label} />
-          ) : view === 'top' ? (
-            <TopView design={design} building={check.building} size={size} clearance={clearance} color={color} editOutline={step === 0 && tool === 'select'} onFace={actions.clickFace} />
-          ) : (
-            <ListView design={design} building={check.building} size={size} violations={violations} clearance={clearance} />
-          )}
+              <div className={beside}>
+                <ListView design={design} building={check.building} size={size} violations={violations} clearance={clearance} />
+              </div>
+            )}
 
-          <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
-            <div role="group" aria-label={t('Ansicht', 'View')} className="pointer-events-auto flex overflow-hidden rounded-lg border border-line bg-white shadow-sm">
-              {views.map(([v, name, Icon]) => (
-                <button key={v} type="button" aria-pressed={view === v} onClick={() => set({ view: v })} className="flex min-h-10 cursor-pointer items-center gap-1.5 px-3 text-sm font-semibold hover:bg-petrol-50 aria-pressed:bg-petrol-600 aria-pressed:text-white">
-                  <Icon className="size-4" aria-hidden /> {name}
+            <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2 lg:top-4 lg:right-4 lg:left-[27.5rem]">
+              <div role="group" aria-label={t('Ansicht', 'View')} className="pointer-events-auto flex gap-0.5 rounded-full bg-white p-1 shadow-float">
+                {views.map(([v, name, Icon]) => (
+                  <button key={v} type="button" aria-pressed={view === v} onClick={() => set({ view: v })} className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold hover:bg-surface-2 aria-pressed:bg-ink aria-pressed:text-white">
+                    <Icon className="size-4" aria-hidden /> {name}
+                  </button>
+                ))}
+              </div>
+              <div className="pointer-events-auto flex gap-0.5 rounded-full bg-white p-1 shadow-float">
+                <button type="button" disabled={!past.length} onClick={undo} className={round} aria-label={t('Rückgängig', 'Undo')} title={t('Rückgängig (Strg + Z)', 'Undo (Ctrl + Z)')}>
+                  <Undo2 className="size-5" aria-hidden />
                 </button>
-              ))}
+                <button type="button" disabled={!future.length} onClick={redo} className={round} aria-label={t('Wiederholen', 'Redo')} title={t('Wiederholen (Umschalt + Strg + Z)', 'Redo (Shift + Ctrl + Z)')}>
+                  <Redo2 className="size-5" aria-hidden />
+                </button>
+              </div>
             </div>
-            <div className="pointer-events-auto flex overflow-hidden rounded-lg border border-line bg-white shadow-sm">
-              <button type="button" disabled={!past.length} onClick={undo} className="grid size-10 cursor-pointer place-items-center hover:bg-petrol-50 disabled:cursor-default disabled:opacity-35" aria-label={t('Rückgängig', 'Undo')} title={t('Rückgängig (Strg + Z)', 'Undo (Ctrl + Z)')}>
-                <Undo2 className="size-5" aria-hidden />
-              </button>
-              <button type="button" disabled={!future.length} onClick={redo} className="grid size-10 cursor-pointer place-items-center border-l border-line hover:bg-petrol-50 disabled:cursor-default disabled:opacity-35" aria-label={t('Wiederholen', 'Redo')} title={t('Wiederholen (Umschalt + Strg + Z)', 'Redo (Shift + Ctrl + Z)')}>
-                <Redo2 className="size-5" aria-hidden />
-              </button>
-            </div>
+
+            {check && error && (
+              <div className="absolute inset-x-3 top-18 mx-auto max-w-md lg:left-[27.5rem]">
+                <ErrorNotice error={error} retry={retry} />
+              </div>
+            )}
           </div>
-
-          {check && error && (
-            <div className="absolute inset-x-3 top-16 mx-auto max-w-md">
-              <ErrorNotice error={error} retry={retry} />
-            </div>
-          )}
-
-          {view === '3d' && <SunBar lat={design.location.lat} lon={design.location.lon} />}
+          {view === '3d' && ready && check && <SunBar lat={design.location.lat} lon={design.location.lon} left="lg:left-[27.5rem]" />}
         </div>
 
-        <section aria-label={t('Planungsschritte', 'Planning steps')} className="flex min-h-0 flex-col border-line bg-white lg:w-[25rem] lg:shrink-0 lg:border-r">
-          <ol className="grid grid-cols-4 border-b border-line">
+        <section aria-label={t('Planungsschritte', 'Planning steps')} className="flex min-h-0 grow flex-col bg-white lg:absolute lg:inset-y-4 lg:left-4 lg:w-[24.5rem] lg:overflow-hidden lg:rounded-3xl lg:shadow-float">
+          <ol className="flex gap-1.5 px-4 pt-4 sm:px-6 lg:pt-5">
             {steps.map((name, i) => (
-              <li key={name}>
-                <button type="button" aria-current={step === i ? 'step' : undefined} onClick={() => go(i)} className="group flex w-full cursor-pointer flex-col items-center gap-1 border-b-3 border-transparent px-1 py-2.5 text-xs font-semibold text-muted hover:text-ink aria-[current=step]:border-petrol-600 aria-[current=step]:text-petrol-700">
-                  <span className="grid size-6 place-items-center rounded-full bg-[#e6ecee] text-ink group-aria-[current=step]:bg-petrol-600 group-aria-[current=step]:text-white">{i + 1}</span>
-                  {name}
+              <li key={name} className="grow">
+                <button type="button" aria-current={step === i ? 'step' : undefined} onClick={() => go(i)} className="group grid w-full cursor-pointer gap-2 rounded-lg pb-2 text-left text-[0.8rem] leading-tight font-medium whitespace-nowrap text-muted hover:text-ink aria-[current=step]:font-bold aria-[current=step]:text-ink">
+                  <span aria-hidden className={clsx('h-1.5 rounded-full transition-colors', i < step ? 'bg-ink' : i === step ? 'bg-sun' : 'bg-surface-2 group-hover:bg-line')} />
+                  <span>
+                    {i + 1} {name}
+                  </span>
                 </button>
               </li>
             ))}
           </ol>
-          <div className="min-h-0 grow p-5 lg:overflow-y-auto">
-            {savedAs && <p className="mb-4 rounded-lg bg-petrol-50 px-3 py-2 text-sm">{t(`Sie bearbeiten „${savedAs.name}“.`, `You are editing “${savedAs.name}”.`)}</p>}
+          <div className="min-h-0 grow px-4 pt-5 pb-8 sm:px-6 lg:overflow-y-auto lg:[scrollbar-width:thin]">
+            {savedAs && <p className="mb-5 rounded-2xl bg-sun-soft px-4 py-3 text-sm font-medium">{t(`Sie bearbeiten „${savedAs.name}“.`, `You are editing “${savedAs.name}”.`)}</p>}
             {config.error ? (
               <ErrorNotice error={config.error} retry={() => void config.refetch()} />
             ) : !config.data ? (
@@ -183,10 +224,10 @@ export function Designer() {
             ) : step === 1 ? (
               <StepObstacles building={check.building} />
             ) : (
-              <StepModules config={config.data} building={check.building} actions={actions} />
+              <StepModules config={config.data} building={check.building} actions={actions} size={size} />
             )}
           </div>
-          <div className="grid gap-3 border-t border-line bg-white p-4 max-lg:sticky max-lg:bottom-0 max-lg:z-20">
+          <div className="grid gap-3 bg-white px-4 py-3 shadow-[0_-1px_0_var(--color-line)] max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 lg:gap-4 lg:py-5">
             {violations.length > 0 && (
               <p role="alert" className="text-sm font-semibold text-danger">
                 {violations.length === 1 ? t('1 Modul verletzt die Abstandsregeln (rot markiert).', '1 module breaks the spacing rules (marked red).') : t(`${violations.length} Module verletzen die Abstandsregeln (rot markiert).`, `${violations.length} modules break the spacing rules (marked red).`)}
@@ -194,35 +235,48 @@ export function Designer() {
             )}
             {tooBig && <p role="alert" className="text-sm font-semibold text-danger">{t('Der Rechner ist auf 100 kWp begrenzt.', 'The calculator is limited to 100 kWp.')}</p>}
             {!!failed && <ErrorNotice error={failed} />}
-            <dl className="tabular flex items-baseline justify-between gap-3 text-sm">
-              <div>
-                <dt className="text-muted">{t('Module', 'Modules')}</dt>
-                <dd className="text-lg font-bold" data-testid="module-count">{design.modules.length}</dd>
+            <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-stretch lg:gap-4">
+              <dl className="flex min-w-0 items-end gap-4 sm:gap-8 lg:justify-between lg:gap-4">
+                <div>
+                  <dt className="text-xs font-medium text-muted">{t('Module', 'Modules')}</dt>
+                  <dd className="figure-type mt-1 text-xl lg:text-[1.7rem]" data-testid="module-count">{design.modules.length}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-muted">{t('Leistung', 'Power')}</dt>
+                  <dd className="figure-type mt-1 text-xl whitespace-nowrap lg:text-[1.7rem]" data-testid="kwp">{num(kwp, locale, 2)} kWp</dd>
+                </div>
+                <div className="max-sm:hidden">
+                  <dt className="text-xs font-medium text-muted">{t('Preis ca.', 'Price approx.')}</dt>
+                  <dd className={clsx('figure-type mt-1 text-xl whitespace-nowrap lg:text-[1.7rem]', stale && 'opacity-50')}>{check?.cost && design.modules.length ? eur(design.segment === 'home' ? check.cost.total : check.cost.net, locale) : '–'}</dd>
+                </div>
+              </dl>
+              <div className="flex shrink-0 gap-2">
+                {step > 0 && (
+                  <Button variant="secondary" icon onClick={() => go(step - 1)} aria-label={t('Zurück', 'Back')}>
+                    <ArrowLeft className="size-5" aria-hidden />
+                  </Button>
+                )}
+                {step < 3 ? (
+                  <Button className="shrink lg:grow" onClick={() => go(step + 1)}>
+                    <span>
+                      <span className="max-lg:sr-only">{t('Weiter zu ', 'Next: ')}</span>
+                      {steps[step + 1]}
+                    </span>
+                    <ArrowRight className="size-5" aria-hidden />
+                  </Button>
+                ) : (
+                  <Button className="shrink lg:grow lg:px-4" busy={busy} disabled={!design.modules.length || violations.length > 0 || tooBig} onClick={calculate} aria-label={design.modules.length ? t('Ertrag und Ersparnis berechnen', 'Calculate yield and savings') : undefined}>
+                    {!design.modules.length ? (
+                      t('Erst Module platzieren', 'Place modules first')
+                    ) : (
+                      <>
+                        <span className="lg:hidden">{t('Berechnen', 'Calculate')}</span>
+                        <span className="max-lg:hidden">{t('Ertrag und Ersparnis berechnen', 'Calculate yield and savings')}</span>
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
-              <div>
-                <dt className="text-muted">{t('Leistung', 'Power')}</dt>
-                <dd className="text-lg font-bold" data-testid="kwp">{num(kwp, locale, 2)} kWp</dd>
-              </div>
-              <div className="text-right">
-                <dt className="text-muted">{t('Preis ca.', 'Price approx.')}</dt>
-                <dd className={clsx('text-lg font-bold', stale && 'opacity-50')}>{check?.cost && design.modules.length ? eur(design.segment === 'home' ? check.cost.total : check.cost.net, locale) : '–'}</dd>
-              </div>
-            </dl>
-            <div className="flex gap-2">
-              {step > 0 && (
-                <Button variant="secondary" onClick={() => go(step - 1)} aria-label={t('Zurück', 'Back')}>
-                  <ArrowLeft className="size-5" aria-hidden />
-                </Button>
-              )}
-              {step < 3 ? (
-                <Button className="grow" onClick={() => go(step + 1)}>
-                  {t('Weiter zu', 'Next:')} {steps[step + 1]} <ArrowRight className="size-5" aria-hidden />
-                </Button>
-              ) : (
-                <Button className="grow" busy={busy} disabled={!design.modules.length || violations.length > 0 || tooBig} onClick={calculate}>
-                  <Calculator className="size-5" aria-hidden /> {design.modules.length ? t('Ertrag und Ersparnis berechnen', 'Calculate yield and savings') : t('Erst Module platzieren', 'Place modules first')}
-                </Button>
-              )}
             </div>
           </div>
         </section>

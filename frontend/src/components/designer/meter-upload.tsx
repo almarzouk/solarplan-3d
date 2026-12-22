@@ -40,10 +40,10 @@ export function MeterUpload() {
   const top = m ? Math.max(...m.average_day) : 1;
 
   return (
-    <div className="grid gap-3 rounded-xl border border-line p-3">
+    <div className="grid gap-4">
       <p className="text-sm">
         {t('CSV-Datei Ihres Netzbetreibers mit 15-Minuten-Werten eines ganzen Jahres, höchstens 4 MB.', 'CSV file from your grid operator with 15-minute values for a whole year, at most 4 MB.')}{' '}
-        <a href="/api/v1/meter-uploads/example.csv" className="font-semibold text-petrol-700 underline">
+        <a href="/api/v1/meter-uploads/example.csv" className="font-semibold link">
           {t('Beispieldatei laden', 'Download an example')}
         </a>
       </p>
@@ -63,10 +63,10 @@ export function MeterUpload() {
               </p>
               <svg viewBox="0 0 240 44" className="mt-2 w-full" role="img" aria-label={t('Durchschnittlicher Tagesverlauf', 'Average day')}>
                 {m.average_day.map((v, i) => (
-                  <rect key={i} x={i * 10 + 1} width={8} y={32 - (v / top) * 32} height={(v / top) * 32} rx={1} fill="#0f6b70" />
+                  <rect key={i} x={i * 10 + 1} width={8} y={32 - (v / top) * 32} height={(v / top) * 32} rx={1} fill="#13201a" />
                 ))}
                 {[0, 6, 12, 18].map((h) => (
-                  <text key={h} x={h * 10 + 1} y={43} fontSize={9} fill="#46585f">{`${h}:00`}</text>
+                  <text key={h} x={h * 10 + 1} y={43} fontSize={9} fill="#55635b">{`${h}:00`}</text>
                 ))}
               </svg>
             </>

@@ -30,9 +30,9 @@ export function ListView({ design, building, size, violations, clearance }: { de
   };
   const move = (id: string, patch: Partial<Module>) => change((d) => patchModules(d, [id], (m) => ({ ...m, ...patch })), `list-${id}`);
   return (
-    <div className="absolute inset-0 overflow-auto bg-white p-5 pb-28">
-      <h2 className="mb-1 text-xl font-bold">{t('Entwurf als Liste', 'Design as a list')}</h2>
-      <p className="mb-5 max-w-prose text-sm text-muted">
+    <div className="absolute inset-0 overflow-auto bg-white px-4 pt-20 pb-10 sm:px-6">
+      <h2 className="mb-2 text-3xl font-extrabold">{t('Entwurf als Liste', 'Design as a list')}</h2>
+      <p className="mb-8 max-w-prose text-muted">
         {t(
           'Positionen gelten für die Modulmitte: nach rechts entlang der Traufe und nach oben zum First, in Metern.',
           'Positions refer to the module centre: to the right along the eave and up towards the ridge, in metres.',
@@ -41,12 +41,12 @@ export function ListView({ design, building, size, violations, clearance }: { de
       {building.faces.map((f) => {
         const mods = design.modules.filter((m) => m.face === f.id);
         return (
-          <section key={f.id} aria-labelledby={`face-${f.id}`} className="mb-8">
-            <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h3 id={`face-${f.id}`} className="text-base font-bold">
+          <section key={f.id} aria-labelledby={`face-${f.id}`} className="mb-10">
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h3 id={`face-${f.id}`} className="text-lg font-bold">
                 {name(f, f.id)}
               </h3>
-              <span className="text-sm text-muted">
+              <span className="grow text-sm text-muted">
                 {num(f.area, locale, 1)} m², {t('nutzbar', 'usable')} {num(f.usable_area ?? 0, locale, 1)} m², {t(`${mods.length} Module`, `${mods.length} modules`)}
               </span>
               <Button
@@ -63,8 +63,8 @@ export function ListView({ design, building, size, violations, clearance }: { de
             {mods.length > 0 && (
               <ol className="grid gap-2">
                 {mods.map((m, i) => (
-                  <li key={m.id} className="grid items-end gap-3 rounded-lg border border-line p-3 sm:grid-cols-[7rem_8rem_8rem_auto_1fr]">
-                    <p className="self-center font-semibold">
+                  <li key={m.id} className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-3 gap-y-2 rounded-2xl bg-surface p-3 sm:grid-cols-[7rem_8rem_8rem_auto_1fr] sm:px-4">
+                    <p className="self-center font-semibold max-sm:col-span-2">
                       {t('Modul', 'Module')} {i + 1}
                       {bad.has(m.id) && (
                         <span className="mt-1 block">
@@ -79,7 +79,7 @@ export function ListView({ design, building, size, violations, clearance }: { de
                     </Button>
                     <Button
                       variant="ghost"
-                      className="justify-self-end"
+                      className="justify-self-end max-sm:col-start-3 max-sm:row-start-1"
                       aria-label={t(`Modul ${i + 1} entfernen`, `Remove module ${i + 1}`)}
                       onClick={() => {
                         set({ selection: { type: 'module', ids: [m.id] } });

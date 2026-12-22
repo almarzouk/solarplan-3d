@@ -1,14 +1,15 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, MapPin, Phone, Plus, Trash2 } from 'lucide-react';
+import clsx from 'clsx';
+import { FileText, MapPin, Phone, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Badge, Button, buttonClass, Card, Check, ErrorNotice, Loading, Notice, TextAreaField, TextField } from '@/components/ui';
+import { Badge, Button, buttonClass, Card, Check, ErrorNotice, Loading, Notice, PageHead, RoofPlan, TextAreaField, TextField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { date, num } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
-import { methodText, statusText, statusTone, type Job, type JobSummary } from '@/lib/orders';
+import { daysUntil, methodText, statusText, statusTone, type Job, type JobSummary } from '@/lib/orders';
 import type { User } from '@/lib/types';
 
 const tel = (p: string) => `tel:${p.replace(/[^+\d]/g, '')}`;
@@ -19,40 +20,67 @@ function useSpan() {
   return (j: JobSummary) => (j.starts_on === j.ends_on ? date(j.starts_on, locale) : `${date(j.starts_on, locale)} – ${date(j.ends_on, locale)}`);
 }
 
+function useWhen() {
+  const { t } = useI18n();
+  return (j: JobSummary) => {
+    const n = daysUntil(j.starts_on);
+    if (n > 1) return t(`in ${n} Tagen`, `in ${n} days`);
+    if (n === 1) return t('morgen', 'tomorrow');
+    if (n === 0) return t('heute', 'today');
+    return daysUntil(j.ends_on) >= 0 ? t('läuft gerade', 'under way') : t('Protokoll fehlt noch', 'protocol still missing');
+  };
+}
+
 export function JobList() {
   const { t, locale } = useI18n();
   const span = useSpan();
+  const when = useWhen();
   const q = useQuery({ queryKey: ['jobs'], queryFn: () => api<JobSummary[]>('/jobs') });
   if (q.error) return <ErrorNotice error={q.error} retry={() => void q.refetch()} />;
   if (!q.data) return <Loading />;
   const open = q.data.filter((j) => j.status === 'scheduled').reverse();
   const done = q.data.filter((j) => j.status !== 'scheduled');
-  const list = (items: JobSummary[]) => (
+  const part = (j: JobSummary, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { ...o, timeZone: 'UTC' }).format(new Date(j.starts_on));
+  const list = (items: JobSummary[], upcoming?: boolean) => (
     <ul className="grid gap-3">
-      {items.map((j) => (
-        <li key={j.id}>
-          <Link href={`/team/termine/${j.id}`} className="block rounded-2xl border border-line bg-white p-4 transition-colors hover:border-petrol-600">
-            <span className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-display text-lg font-bold">{span(j)}</span>
-              <Badge tone={statusTone(j.status)}>{statusText(j.status, t)}</Badge>
-            </span>
-            <span className="mt-1 block font-semibold">{j.customer}</span>
-            <span className="block text-muted">{j.address}</span>
-            <span className="tabular mt-1 block text-sm text-muted">{j.module_count} {t('Module', 'modules')}, {num(j.kwp, locale, 1)} kWp, {j.code}</span>
-          </Link>
-        </li>
-      ))}
+      {items.map((j, i) => {
+        const next = upcoming && i === 0;
+        return (
+          <li key={j.id}>
+            <Link href={`/team/termine/${j.id}`} className={clsx('grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-4 rounded-3xl p-4 transition-colors sm:grid-cols-[5.5rem_minmax(0,1fr)_8rem] sm:gap-x-6 sm:p-5', next ? 'bg-sun hover:bg-sun-deep' : 'bg-surface hover:bg-surface-2')}>
+              <span className="grid justify-items-center gap-0.5 self-start rounded-2xl bg-white py-3 text-center text-sm leading-tight font-semibold">
+                <span>{part(j, { weekday: 'short' })}</span>
+                <span className="figure-type text-3xl">{part(j, { day: 'numeric' })}</span>
+                <span>{part(j, { month: 'short' })}</span>
+              </span>
+              <span className="min-w-0">
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="text-xl leading-tight font-bold">{j.customer}</span>
+                  <Badge tone={upcoming ? (next ? 'active' : 'neutral') : statusTone(j.status)}>{upcoming ? when(j) : statusText(j.status, t)}</Badge>
+                  {upcoming && <span className="sr-only">{statusText(j.status, t)}</span>}
+                </span>
+                <span className="mt-1 block">{j.address}</span>
+                <span className={clsx('mt-2 block text-sm', !next && 'text-muted')}>
+                  {j.starts_on !== j.ends_on && `${span(j)}, `}
+                  {j.module_count} {t('Module', 'modules')}, {num(j.kwp, locale, 1)} kWp, <span className="whitespace-nowrap">{j.code}</span>
+                </span>
+              </span>
+              <RoofPlan job={j.id} className="h-24 w-32 rounded-2xl p-2.5 max-sm:hidden" />
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
   return (
-    <div className="grid max-w-3xl gap-8">
+    <div className="grid max-w-4xl gap-12">
       <section>
-        <h2 className="mb-3 text-xl font-bold">{t('Anstehend', 'Upcoming')}</h2>
-        {open.length ? list(open) : <Card className="p-6 text-muted">{t('Für Sie ist gerade kein Termin eingetragen.', 'No appointment is scheduled for you right now.')}</Card>}
+        <h2 className="mb-4 text-2xl font-bold">{t('Anstehend', 'Upcoming')}</h2>
+        {open.length ? list(open, true) : <Card className="p-6 text-muted">{t('Für Sie ist gerade kein Termin eingetragen.', 'No appointment is scheduled for you right now.')}</Card>}
       </section>
       {done.length > 0 && (
         <section>
-          <h2 className="mb-3 text-xl font-bold">{t('Abgeschlossen', 'Completed')}</h2>
+          <h2 className="mb-4 text-2xl font-bold">{t('Abgeschlossen', 'Completed')}</h2>
           {list(done)}
         </section>
       )}
@@ -61,9 +89,9 @@ export function JobList() {
 }
 
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div>
-    <dt className="text-sm text-muted">{label}</dt>
-    <dd className="font-semibold">{children}</dd>
+  <div className="flex justify-between gap-6 border-b border-line py-3">
+    <dt className="text-muted">{label}</dt>
+    <dd className="text-right font-semibold">{children}</dd>
   </div>
 );
 
@@ -75,41 +103,54 @@ export function JobDetail({ id, user }: { id: string; user: User }) {
   if (!q.data) return <Loading />;
   const j = q.data;
   return (
-    <div className="grid max-w-3xl gap-6">
-      <div>
-        <Link href="/team" className="mb-2 inline-block text-sm font-semibold text-petrol-700 hover:underline">← {t('Meine Termine', 'My appointments')}</Link>
-        <h1 className="text-3xl font-bold">{j.customer}</h1>
-        <p className="mt-1 text-muted">{span(j)}, {j.code}</p>
-        <p className="mt-2 text-lg">{j.address}</p>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex">
-          <a href={tel(j.phone)} className={buttonClass()}><Phone className="size-4" aria-hidden /> {t('Anrufen', 'Call')}</a>
-          <a href={map(j.address)} target="_blank" rel="noreferrer" className={buttonClass('secondary')}><MapPin className="size-4" aria-hidden /> {t('Karte', 'Map')}</a>
+    <>
+      <PageHead back={['/team', t('Meine Termine', 'My appointments')]} title={j.customer} badge={<Badge tone={statusTone(j.status)}>{statusText(j.status, t)}</Badge>} text={<>{j.address}<br />{span(j)}, {j.code}</>}>
+        <a href={tel(j.phone)} className={buttonClass()}>
+          <Phone className="size-4.5" aria-hidden /> {t('Anrufen', 'Call')}
+        </a>
+        <a href={map(j.address)} target="_blank" rel="noreferrer" className={buttonClass('secondary')}>
+          <MapPin className="size-4.5" aria-hidden /> {t('Karte', 'Map')}
+        </a>
+      </PageHead>
+      {j.site_note && (
+        <div className="mb-6 flex gap-4 rounded-3xl bg-sun p-5">
+          <TriangleAlert className="mt-0.5 size-6 shrink-0" aria-hidden />
+          <p className="text-lg leading-snug">
+            <span className="font-bold">{t('Hinweis der Planung', 'Note from the planner')}</span>
+            <br />
+            {j.site_note}
+          </p>
         </div>
-      </div>
-      {j.site_note && <Notice title={t('Hinweis der Planung', 'Note from the planner')}>{j.site_note}</Notice>}
-      <Card>
-        <h2 className="mb-3 text-xl font-bold">{t('Was wird gebaut', 'What to build')}</h2>
-        {/* eslint-disable-next-line @next/next/no-img-element -- private SVG from the API */}
-        <img src={`/api/v1/jobs/${j.id}/plan.svg`} alt={t(`Dachplan von oben mit ${j.module_count} Modulen, Norden ist oben`, `Roof plan from above with ${j.module_count} modules, north is up`)} className="mb-5 max-h-96 w-full object-contain" />
-        <dl className="grid gap-4 sm:grid-cols-2">
-          <Fact label={t('Module', 'Modules')}>{j.module_count} × {j.module.name}</Fact>
-          <Fact label={t('Wechselrichter', 'Inverter')}>{j.inverter}</Fact>
-          <Fact label={t('Speicher', 'Battery')}>{j.battery_kwh ? `${num(j.battery_kwh, locale, 1)} kWh` : t('keiner', 'none')}</Fact>
-          <Fact label={t('Verteilung', 'Distribution')}>{j.faces.map((f) => `${f.face}: ${f.modules}${f.tilt ? ` (${num(f.tilt, locale)}°)` : ''}`).join(', ')}</Fact>
-          <Fact label={t('Abstände', 'Clearances')}>{t(`Rand ${num(j.setback.edge_m, locale, 2)} m, Brandwand ${num(j.setback.party_wall_m, locale, 2)} m`, `Edge ${num(j.setback.edge_m, locale, 2)} m, party wall ${num(j.setback.party_wall_m, locale, 2)} m`)}</Fact>
-          {j.measured && <Fact label={t('Aufmaß', 'Measurement')}>{methodText(j.measured.method, t)}, {date(j.measured.at, locale)}{j.measured.note && `. ${j.measured.note}`}</Fact>}
-        </dl>
-      </Card>
-      {j.protocol ? (
-        <Card>
-          <h2 className="mb-3 text-xl font-bold">{t(`In Betrieb seit ${date(j.protocol.commissioned_on, locale)}`, `Running since ${date(j.protocol.commissioned_on, locale)}`)}</h2>
-          <p className="mb-4 text-muted">{t(`Abgenommen von ${j.protocol.signed_by}. Das Protokoll ist abgeschlossen und lässt sich nicht mehr ändern.`, `Accepted by ${j.protocol.signed_by}. The protocol is complete and can no longer be changed.`)}</p>
-          <a href={`/api/v1/jobs/${j.id}/protocol.pdf`} target="_blank" rel="noreferrer" className={buttonClass('secondary')}><FileText className="size-4" aria-hidden /> {t('Protokoll (PDF)', 'Protocol (PDF, German)')}</a>
-        </Card>
-      ) : (
-        <ProtocolForm j={j} demo={user.is_demo} />
       )}
-    </div>
+      <section className="grid gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <RoofPlan job={j.id} alt={t(`Dachplan von oben mit ${j.module_count} Modulen, Norden ist oben`, `Roof plan from above with ${j.module_count} modules, north is up`)} className="aspect-[4/3] w-full rounded-3xl p-5 sm:p-8" />
+        <div>
+          <h2 className="mb-2 text-2xl font-bold">{t('Was wird gebaut', 'What to build')}</h2>
+          <dl>
+            <Fact label={t('Module', 'Modules')}>{j.module_count} × {j.module.name}</Fact>
+            <Fact label={t('Wechselrichter', 'Inverter')}>{j.inverter}</Fact>
+            <Fact label={t('Speicher', 'Battery')}>{j.battery_kwh ? `${num(j.battery_kwh, locale, 1)} kWh` : t('keiner', 'none')}</Fact>
+            <Fact label={t('Verteilung', 'Distribution')}>{j.faces.map((f) => `${f.face}: ${f.modules}${f.tilt ? ` (${num(f.tilt, locale)}°)` : ''}`).join(', ')}</Fact>
+            <Fact label={t('Abstand zum Rand', 'Distance to the edge')}>{num(j.setback.edge_m, locale, 2)} m</Fact>
+            <Fact label={t('Abstand zur Brandwand', 'Distance to the party wall')}>{num(j.setback.party_wall_m, locale, 2)} m</Fact>
+            {j.measured && <Fact label={t('Aufmaß', 'Measurement')}>{methodText(j.measured.method, t)}, {date(j.measured.at, locale)}{j.measured.note && `. ${j.measured.note}`}</Fact>}
+          </dl>
+        </div>
+      </section>
+      <div className="mt-10 max-w-4xl">
+        {j.protocol ? (
+          <Card className="p-5 sm:p-7">
+            <h2 className="mb-2 text-2xl font-bold">{t(`In Betrieb seit ${date(j.protocol.commissioned_on, locale)}`, `Running since ${date(j.protocol.commissioned_on, locale)}`)}</h2>
+            <p className="mb-5">{t(`Abgenommen von ${j.protocol.signed_by}. Das Protokoll ist abgeschlossen und lässt sich nicht mehr ändern.`, `Accepted by ${j.protocol.signed_by}. The protocol is complete and can no longer be changed.`)}</p>
+            <a href={`/api/v1/jobs/${j.id}/protocol.pdf`} target="_blank" rel="noreferrer" className={buttonClass('secondary')}>
+              <FileText className="size-4" aria-hidden /> {t('Protokoll (PDF)', 'Protocol (PDF, German)')}
+            </a>
+          </Card>
+        ) : (
+          <ProtocolForm j={j} demo={user.is_demo} />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -192,16 +233,18 @@ function ProtocolForm({ j, demo }: { j: Job; demo: boolean }) {
   };
   const decimal = { inputMode: 'decimal' as const, pattern: '[0-9]+([.,][0-9]+)?', title: t('Eine Zahl, zum Beispiel 13,7', 'A number, for example 13.7'), required: true };
   return (
-    <Card>
-      <h2 className="mb-1 text-xl font-bold">{t('Inbetriebnahmeprotokoll', 'Commissioning protocol')}</h2>
-      <p className="mb-5 text-muted">{t('Alle Werte und Prüfungen sind Pflicht. Nach dem Abschließen lässt sich nichts mehr ändern.', 'All readings and checks are required. Nothing can be changed after completion.')}</p>
-      <form onSubmit={submit} className="grid gap-6">
-        <TextField label={t('Tag der Inbetriebnahme', 'Commissioning day')} type="date" required min={j.starts_on} max={j.today} value={d.day} onChange={(e) => patch({ day: e.target.value })} />
-        <div className="grid gap-4">
+    <Card className="p-5 sm:p-7">
+      <h2 className="mb-1.5 text-2xl font-bold">{t('Inbetriebnahmeprotokoll', 'Commissioning protocol')}</h2>
+      <p className="mb-6 max-w-prose text-muted">{t('Alle Werte und Prüfungen sind Pflicht. Nach dem Abschließen lässt sich nichts mehr ändern.', 'All readings and checks are required. Nothing can be changed after completion.')}</p>
+      <form onSubmit={submit} className="grid gap-8">
+        <div className="max-w-xs">
+          <TextField label={t('Tag der Inbetriebnahme', 'Commissioning day')} type="date" required min={j.starts_on} max={j.today} value={d.day} onChange={(e) => patch({ day: e.target.value })} />
+        </div>
+        <div className="grid gap-3">
           {d.rows.map((r, i) => (
-            <fieldset key={i} className="rounded-xl border border-line p-4">
-              <legend className="px-1 font-semibold">String {i + 1}</legend>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <fieldset key={i} className="rounded-2xl bg-white p-4 sm:p-5">
+              <legend className="float-left mb-3 w-full text-lg font-bold">String {i + 1}</legend>
+              <div className="clear-both grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <TextField label={t('Module', 'Modules')} inputMode="numeric" pattern="[0-9]+" required value={r.modules} onChange={(e) => patchRow(i, { modules: e.target.value })} />
                 <TextField label={t('Leerlauf (V)', 'Open circuit (V)')} {...decimal} value={r.voc} onChange={(e) => patchRow(i, { voc: e.target.value })} />
                 <TextField label={t('Kurzschluss (A)', 'Short circuit (A)')} {...decimal} value={r.isc} onChange={(e) => patchRow(i, { isc: e.target.value })} />
@@ -221,10 +264,12 @@ function ProtocolForm({ j, demo }: { j: Job; demo: boolean }) {
           </div>
         </div>
         <fieldset>
-          <legend className="mb-2 font-semibold">{t('Prüfungen', 'Checks')}</legend>
-          {CHECKS.map((c) => (
-            <Check key={c} label={texts[c]} checked={d.checks.includes(c)} onChange={(v) => patch({ checks: v ? [...d.checks, c] : d.checks.filter((x) => x !== c) })} />
-          ))}
+          <legend className="mb-3 text-lg font-bold">{t('Prüfungen', 'Checks')}</legend>
+          <div className="divide-y divide-line rounded-2xl bg-white px-4 sm:px-5">
+            {CHECKS.map((c) => (
+              <Check key={c} label={texts[c]} checked={d.checks.includes(c)} onChange={(v) => patch({ checks: v ? [...d.checks, c] : d.checks.filter((x) => x !== c) })} />
+            ))}
+          </div>
         </fieldset>
         <div className="grid gap-4 sm:grid-cols-3">
           <TextField label={t('Seriennummer Wechselrichter', 'Inverter serial number')} required minLength={3} maxLength={40} value={d.inverter_serial} onChange={(e) => patch({ inverter_serial: e.target.value })} />

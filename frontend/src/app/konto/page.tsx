@@ -2,11 +2,12 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { DesignList } from '@/components/design-list';
-import { CustomerOrders } from '@/components/orders/order-list';
+import { Plus } from 'lucide-react';
+import { MyDesigns } from '@/components/design-list';
+import { CustomerOrders, NextStep } from '@/components/orders/order-list';
 import { Guard } from '@/components/guard';
 import { PageShell } from '@/components/shell';
-import { Button, Card, ErrorNotice, LinkButton, Notice, TextField } from '@/components/ui';
+import { Button, ErrorNotice, LinkButton, Notice, PageHead, TextField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useSignedIn } from '@/lib/session';
@@ -17,25 +18,29 @@ export default function Page() {
     <PageShell>
       <Guard roles={['customer']}>
         {(u) => (
-          <div className="grid gap-10">
+          <div className="grid gap-16">
             <section>
-              <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-                <h1 className="text-3xl font-bold sm:text-4xl">{t('Meine Entwürfe', 'My designs')}</h1>
-                <LinkButton href="/planer">{t('Neuer Entwurf', 'New design')}</LinkButton>
+              <PageHead title={t('Meine Entwürfe', 'My designs')}>
+                <LinkButton href="/planer">
+                  <Plus className="size-5" aria-hidden /> {t('Neuer Entwurf', 'New design')}
+                </LinkButton>
+              </PageHead>
+              <div className="grid gap-4">
+                <NextStep />
+                <MyDesigns />
               </div>
-              <DesignList base="/konto" />
             </section>
             <section>
-              <h2 className="mb-3 text-2xl font-bold">{t('Meine Vorgänge', 'My orders')}</h2>
+              <h2 className="mb-5 text-3xl font-extrabold">{t('Meine Vorgänge', 'My orders')}</h2>
               <CustomerOrders />
             </section>
-            <section className="max-w-xl">
-              <h2 className="mb-3 text-xl font-bold">{t('Konto', 'Account')}</h2>
-              <Card>
-                <p className="font-semibold">{u.name}</p>
+            <section className="grid gap-x-12 gap-y-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
+              <h2 className="text-3xl font-extrabold">{t('Konto', 'Account')}</h2>
+              <div className="max-w-xl">
+                <p className="text-lg font-bold">{u.name}</p>
                 <p className="text-muted">{u.email}</p>
                 {u.is_demo ? <div className="mt-4"><Notice>{t('Demo-Konto: nur ansehen, planen und rechnen.', 'Demo account: view, plan and calculate only.')}</Notice></div> : <DeleteAccount />}
-              </Card>
+              </div>
             </section>
           </div>
         )}

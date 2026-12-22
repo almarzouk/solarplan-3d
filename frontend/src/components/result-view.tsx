@@ -1,35 +1,46 @@
 'use client';
 
+import clsx from 'clsx';
 import dynamic from 'next/dynamic';
 import { useMemo, useState, type ReactNode } from 'react';
 import { yieldColor, yieldGradient, yieldRange } from '@/lib/colors';
 import { date, eur, months, num, pct } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
-import type { Design, Module, Result, Spread } from '@/lib/types';
-import { Lines, StackedBars } from './charts';
+import type { Design, Module, Result } from '@/lib/types';
+import { GRID, Lines, LOAD, SOLAR, StackedBars, STORAGE } from './charts';
 import { SunBar } from './designer/sun-bar';
 import { useCheck, useConfig, useModuleSize } from './designer/data';
 import { useDesigner } from '@/lib/store';
-import { Badge, Card, Choice, ErrorNotice, Loading, Notice } from './ui';
+import { Badge, Choice, ErrorNotice, Loading, Notice } from './ui';
 
 const Scene = dynamic(() => import('./designer/scene'), { ssr: false, loading: () => <Loading className="absolute inset-0" /> });
-const SOLAR = '#c98500';
-const GRID = '#4a63c8';
-const STORAGE = '#008f6b';
-const LOAD = '#3b5059';
 
-function Figure({ label, value, range, note, big }: { label: string; value: string; range?: string; note?: ReactNode; big?: boolean }) {
+function Fact({ label, value, note }: { label: string; value: string; note?: ReactNode }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd>
-        <span className={`tabular block font-display font-bold ${big ? 'text-3xl xl:text-[2rem]' : 'text-2xl'}`}>{value}</span>
-        {range && <span className="tabular block text-sm text-muted">{range}</span>}
-        {note && <span className="block text-sm text-muted">{note}</span>}
-      </dd>
+    <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-1 border-t border-line py-4">
+      <dt className="font-semibold">{label}</dt>
+      <dd className="figure-type text-[1.7rem]">{value}</dd>
+      {note && <dd className="col-span-2 text-sm text-muted">{note}</dd>}
     </div>
   );
 }
+
+function Section({ title, text, aside, tinted, children }: { title: string; text?: ReactNode; aside?: ReactNode; tinted?: boolean; children: ReactNode }) {
+  return (
+    <section className={clsx(tinted && 'rounded-[2rem] bg-surface px-4 py-8 max-sm:-mx-4 max-sm:rounded-none @3xl:px-10 @3xl:py-11')}>
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+        <div className="max-w-3xl">
+          <h2 className="text-3xl font-extrabold @3xl:text-[2.6rem]">{title}</h2>
+          {text && <p className="mt-3 max-w-prose text-pretty text-muted @3xl:text-lg">{text}</p>}
+        </div>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const day = (kw: number[]) => kw.reduce((a, v) => a + v, 0) / 4;
 
 export function ResultView({ design, result: r }: { design: Design; result: Result }) {
   const { t, locale } = useI18n();
@@ -41,168 +52,227 @@ export function ResultView({ design, result: r }: { design: Design; result: Resu
   const [low, high] = useMemo(() => yieldRange(r.modules), [r.modules]);
   const color = useMemo(() => (m: Module) => yieldColor(r.modules[m.id] ?? low, low, high), [r.modules, low, high]);
   const home = design.segment === 'home';
-  const kwh = (v: number, d = 0) => `${num(v, locale, d)} kWh`;
-  const between = (s: Spread, f: (v: number) => string) => t(`je nach Wetter und Verbrauch ${f(s.low)} bis ${f(s.high)}`, `${f(s.low)} to ${f(s.high)} depending on weather and usage`);
-  const years = (v: number | null) => (v === null ? t('über 20 Jahre', 'over 20 years') : t(`${num(v, locale, 1)} Jahre`, `${num(v, locale, 1)} years`));
-  const day = r.typical_days[season];
+  const kwh = (v: number, d = 0) => `${num(v, locale, d)}\u00a0kWh`;
+  const span = (a: string, b: string) => t(`${a} bis ${b}`, `${a} to ${b}`);
+  const years = (v: number | null) => (v === null ? t('über 20 Jahre', 'over 20 years') : t(`${num(v, locale, 1)}\u00a0Jahre`, `${num(v, locale, 1)}\u00a0years`));
+  const typical = r.typical_days[season];
+  const digits = Math.max(...typical.pv, ...typical.load) > 12 ? 0 : 1;
+  const share = 1 - day(typical.import) / Math.max(0.001, day(typical.load));
+  const roof = share > 0.995 && share < 1 ? t('über 99 %', 'over 99%') : pct(share, locale);
   const pending = r.tariff.status !== 'in_force' && r.finance_without_tariff;
   const cost = home ? r.cost.total : r.cost.net;
-  const seasonName = { summer: t('Sommertag', 'Summer day'), transition: t('Frühling und Herbst', 'Spring and autumn'), winter: t('Wintertag', 'Winter day') };
+  const seasonName = { summer: t('Sommer', 'Summer'), transition: t('Frühling, Herbst', 'Spring, autumn'), winter: t('Winter', 'Winter') };
   const times = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
+  const fromRoof = r.monthly.load.map((l, i) => Math.max(0, l - r.monthly.import[i]));
+  const most = Math.max(...r.monthly.load, ...r.monthly.self_used.map((v, i) => v + r.monthly.export[i]));
+  const balance = [-cost, ...r.finance.rows.map((x) => x.cumulative)];
 
   return (
-    <div className="grid gap-6">
-      <Card className="p-6 sm:p-7">
-        <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
-          <Figure big label={t('Solarstrom im Jahr', 'Solar power per year')} value={kwh(r.pv_kwh.mean)} range={t(`${num(r.pv_kwh.low, locale)} bis ${num(r.pv_kwh.high, locale)} je nach Wetterjahr`, `${num(r.pv_kwh.low, locale)} to ${num(r.pv_kwh.high, locale)} depending on the year`)} />
-          <Figure big label={t('Autarkie', 'Self-sufficiency')} value={pct(r.autarky.mean, locale)} range={between(r.autarky, (v) => pct(v, locale))} />
-          <Figure big label={t('Vorteil im ersten Jahr', 'Benefit in the first year')} value={eur(r.first_year_benefit.mean, locale)} range={`${eur(r.first_year_benefit.low, locale)} ${t('bis', 'to')} ${eur(r.first_year_benefit.high, locale)}`} />
-          <Figure big label={t('Amortisation', 'Payback')} value={years(r.payback_years.mean)} range={r.payback_years.low !== null ? `${years(r.payback_years.low)} ${t('bis', 'to')} ${years(r.payback_years.high)}` : undefined} />
-        </dl>
-        <dl className="mt-6 grid gap-x-8 gap-y-5 border-t border-line pt-6 sm:grid-cols-2 lg:grid-cols-4">
-          <Figure label={t('Anlage', 'System')} value={`${num(r.kwp, locale, 2)} kWp`} note={t(`${r.module_count} Module, ${r.inverter.name}`, `${r.module_count} modules, ${num(r.inverter.ac_kw, locale)} kW hybrid inverter`)} />
-          <Figure label={t('Eigenverbrauch', 'Self-consumption')} value={pct(r.self_consumption.mean, locale)} note={t(`${kwh(r.self_used_kwh.mean)} selbst genutzt`, `${kwh(r.self_used_kwh.mean)} used on site`)} />
-          <Figure label={home ? t('Preis einschließlich Montage', 'Price including installation') : t('Nettopreis einschließlich Montage', 'Net price including installation')} value={eur(cost, locale)} note={design.battery_kwh ? t(`mit Speicher ${num(design.battery_kwh, locale, 1)} kWh`, `with ${num(design.battery_kwh, locale, 1)} kWh battery`) : t('ohne Speicher', 'without battery')} />
-          <Figure label={t('Gewinn nach 20 Jahren', 'Gain after 20 years')} value={eur(r.finance.total_gain, locale)} note={r.finance.irr !== null ? t(`Rendite ${pct(r.finance.irr, locale, 1)} im Jahr`, `${pct(r.finance.irr, locale, 1)} return per year`) : undefined} />
-        </dl>
-      </Card>
-
-      {pending && (
-        <Notice tone="warn" title={t('Einspeisevergütung noch nicht gesichert', 'Feed-in payment not yet certain')}>
-          {t(
-            `Gerechnet mit ${num(r.tariff.ct_per_kwh, locale, 2)} ct/kWh nach „${r.tariff.name}“. Die Auszahlung setzt die Genehmigung der EU-Kommission voraus. Ganz ohne Vergütung: Amortisation ${years(r.finance_without_tariff!.payback_years)}, Gewinn nach 20 Jahren ${eur(r.finance_without_tariff!.total_gain, locale)}.`,
-            `Calculated with ${num(r.tariff.ct_per_kwh, locale, 2)} ct/kWh. Payment depends on approval by the EU Commission. Without any payment: payback ${years(r.finance_without_tariff!.payback_years)}, gain after 20 years ${eur(r.finance_without_tariff!.total_gain, locale)}.`,
-          )}
-        </Notice>
-      )}
-
-      <Card className="overflow-hidden p-0">
-        <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5 pb-3">
-          <div>
-            <h2 className="text-xl font-bold">{t('Ertrag jedes Moduls', 'Yield of each module')}</h2>
-            <p className="text-sm text-muted">{t(`Verschattung kostet ${pct(r.shading_loss, locale, 1)} des Ertrags. Dunkler heißt mehr Strom.`, `Shading costs ${pct(r.shading_loss, locale, 1)} of the yield. Darker means more power.`)}</p>
-          </div>
-          <div className="w-56">
-            <div className="h-3 rounded" style={{ background: yieldGradient }} aria-hidden />
-            <div className="tabular mt-1 flex justify-between text-xs">
-              <span>{kwh(low)}</span>
-              <span>{kwh(high)}</span>
+    <div className="@container">
+      <div className="grid gap-14 @3xl:gap-20">
+        <div className="grid gap-x-12 gap-y-7 @4xl:grid-cols-[21rem_minmax(0,1fr)] @4xl:grid-rows-[auto_1fr] @6xl:grid-cols-[23rem_minmax(0,1fr)]">
+          <dl>
+            <div>
+              <dt className="font-semibold">{t('Solarstrom im Jahr', 'Solar power per year')}</dt>
+              <dd className="figure-type mt-3 text-[4rem] whitespace-nowrap @6xl:text-[4.6rem]">
+                {num(r.pv_kwh.mean, locale)} <span className="text-3xl tracking-tight">kWh</span>
+              </dd>
+              <dd className="mt-3 text-muted">{t(`${num(r.pv_kwh.low, locale)} bis ${kwh(r.pv_kwh.high)}, je nach Wetterjahr`, `${num(r.pv_kwh.low, locale)} to ${kwh(r.pv_kwh.high)}, depending on the year`)}</dd>
             </div>
+          </dl>
+          <dl className="@max-4xl:order-1 @xl:@max-4xl:grid @xl:@max-4xl:grid-cols-2 @xl:@max-4xl:gap-x-10">
+            <Fact label={t('Autarkie', 'Self-sufficiency')} value={pct(r.autarky.mean, locale)} note={t(`${pct(r.autarky.low, locale)} bis ${pct(r.autarky.high, locale)}, je nach Wetter und Verbrauch`, `${pct(r.autarky.low, locale)} to ${pct(r.autarky.high, locale)}, depending on weather and usage`)} />
+            <Fact label={t('Vorteil im ersten Jahr', 'Benefit in the first year')} value={eur(r.first_year_benefit.mean, locale)} note={span(eur(r.first_year_benefit.low, locale), eur(r.first_year_benefit.high, locale))} />
+            <Fact label={t('Amortisation', 'Payback')} value={years(r.payback_years.mean)} note={r.payback_years.low !== null ? span(num(r.payback_years.low, locale, 1), years(r.payback_years.high)) : undefined} />
+            <Fact
+              label={t('Anlage', 'System')}
+              value={`${num(r.kwp, locale, 2)} kWp`}
+              note={
+                <>
+                  {t(`${r.module_count} Module, ${r.inverter.name}`, `${r.module_count} modules, ${num(r.inverter.ac_kw, locale)} kW hybrid inverter`)}
+                  {design.battery_kwh ? t(`, Speicher ${num(design.battery_kwh, locale, 1)}\u00a0kWh`, `, ${num(design.battery_kwh, locale, 1)}\u00a0kWh battery`) : t(', ohne Speicher', ', no battery')}
+                </>
+              }
+            />
+          </dl>
+          <div className="flex min-w-0 flex-col @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1">
+            <div className="no-print relative max-sm:-mx-4 @4xl:grow">
+              <div className="relative h-[23rem] overflow-hidden bg-linear-to-b from-[#a4c8ea] via-[#dfeaf0] to-[#a9ba88] sm:rounded-[2rem] @2xl:h-[30rem] @4xl:h-full @4xl:min-h-[34rem]">
+                {check ? (
+                  <Scene design={design} building={check.building} size={size} sun={sun} color={color} zoom={false} legend inset={{ top: 60, bottom: 24 }} label={t('3D-Ansicht der Anlage, Module nach Jahresertrag gefärbt', '3D view of the system, modules coloured by yearly yield')} />
+                ) : error ? (
+                  <div className="p-5">
+                    <ErrorNotice error={error} retry={retry} />
+                  </div>
+                ) : (
+                  <Loading className="h-full text-ink" />
+                )}
+                <p className="absolute top-3 left-3 flex items-center gap-2.5 rounded-full bg-white px-4 py-2.5 text-sm leading-none font-semibold shadow-float lg:top-4 lg:left-4">
+                  <span className="sr-only">{t('Farbe der Module, Ertrag im Jahr von dunkel nach hell:', 'Colour of the modules, yearly yield from dark to bright:')}</span>
+                  {num(low, locale)}
+                  <span className="h-2.5 w-24 rounded-full sm:w-32" style={{ background: yieldGradient }} aria-hidden />
+                  {kwh(high)}
+                </p>
+              </div>
+              {check && <SunBar lat={design.location.lat} lon={design.location.lon} folded />}
+            </div>
+            <div className="mt-5 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2">
+              <h2 className="text-xl font-bold">{t('Ertrag jedes Moduls', 'Yield of each module')}</h2>
+              <p className="text-muted">{t(`Schatten kostet ${pct(r.shading_loss, locale, 1)} des Ertrags. Heller heißt mehr Strom.`, `Shade costs ${pct(r.shading_loss, locale, 1)} of the yield. Brighter means more power.`)}</p>
+            </div>
+            <details className="mt-2 text-sm">
+              <summary className="w-fit font-semibold text-muted hover:text-ink">{t('Erträge als Tabelle', 'Yields as a table')}</summary>
+              <div className="mt-3 max-h-72 overflow-auto" tabIndex={0} role="region" aria-label={t('Erträge der Module', 'Module yields')}>
+                <table className="w-full text-right">
+                  <thead>
+                    <tr className="border-b border-ink">
+                      <th scope="col" className="py-1.5 text-left">
+                        {t('Modul', 'Module')}
+                      </th>
+                      <th scope="col">{t('Ertrag im Jahr', 'Yield per year')}</th>
+                      <th scope="col">{t('Schatten', 'Shade')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {design.modules.map((m) => (
+                      <tr key={m.id} className="border-b border-line">
+                        <th scope="row" className="py-1.5 text-left font-medium">
+                          {m.id}
+                        </th>
+                        <td>{kwh(r.modules[m.id] ?? 0)}</td>
+                        <td>{pct(r.module_shading[m.id] ?? 0, locale, 1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
           </div>
         </div>
-        <div className="no-print relative h-[30rem]">
-          {check ? (
-            <>
-              <Scene design={design} building={check.building} size={size} sun={sun} color={color} zoom={false} focus={0.18} label={t('3D-Ansicht der Anlage, Module nach Jahresertrag gefärbt', '3D view of the system, modules coloured by yearly yield')} />
-              <SunBar lat={design.location.lat} lon={design.location.lon} />
-            </>
-          ) : error ? (
-            <div className="p-5"><ErrorNotice error={error} retry={retry} /></div>
-          ) : (
-            <Loading className="h-full" />
-          )}
-        </div>
-        <details className="px-5 py-3 text-sm">
-          <summary className="cursor-pointer font-medium text-petrol-700">{t('Erträge als Tabelle', 'Yields as a table')}</summary>
-          <div className="mt-2 max-h-72 overflow-auto" tabIndex={0} role="region" aria-label={t('Erträge der Module', 'Module yields')}>
-            <table className="tabular w-full max-w-lg text-right">
-              <thead>
-                <tr className="border-b border-line">
-                  <th scope="col" className="py-1 text-left">{t('Modul', 'Module')}</th>
-                  <th scope="col">{t('Ertrag im Jahr', 'Yield per year')}</th>
-                  <th scope="col">{t('Verschattung', 'Shading')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {design.modules.map((m) => (
-                  <tr key={m.id} className="border-b border-line/60">
-                    <th scope="row" className="py-1 text-left font-medium">{m.id}</th>
-                    <td>{kwh(r.modules[m.id] ?? 0)}</td>
-                    <td>{pct(r.module_shading[m.id] ?? 0, locale, 1)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <StackedBars
-            title={t('Wohin geht Ihr Solarstrom?', 'Where does your solar power go?')}
-            note={t(`${kwh(r.export_kwh.mean)} im Jahr gehen ins Netz`, `${kwh(r.export_kwh.mean)} per year go to the grid`)}
-            corner={t('Monat (kWh)', 'Month (kWh)')}
-            labels={months(locale)}
-            format={(v) => num(v, locale)}
-            series={[
-              { name: t('selbst genutzt', 'used on site'), color: SOLAR, values: r.monthly.self_used },
-              { name: t('ins Netz', 'to the grid'), color: GRID, values: r.monthly.export },
-            ]}
-          />
-        </Card>
-        <Card>
-          <StackedBars
-            title={t('Woher kommt Ihr Strom?', 'Where does your electricity come from?')}
-            note={t(`${kwh(r.import_kwh.mean)} im Jahr kommen noch aus dem Netz`, `${kwh(r.import_kwh.mean)} per year still come from the grid`)}
-            corner={t('Monat (kWh)', 'Month (kWh)')}
-            labels={months(locale)}
-            format={(v) => num(v, locale)}
-            series={[
-              { name: t('vom Dach', 'from the roof'), color: SOLAR, values: r.monthly.load.map((l, i) => Math.max(0, l - r.monthly.import[i])) },
-              { name: t('aus dem Netz', 'from the grid'), color: GRID, values: r.monthly.import },
-            ]}
-          />
-        </Card>
-        <Card>
-          <Choice hideLegend legend={t('Tag wählen', 'Choose a day')} value={season} onChange={setSeason} options={(['summer', 'transition', 'winter'] as const).map((v) => ({ value: v, label: seasonName[v] }))} />
-          <div className="mt-4">
+        {pending && (
+          <Notice tone="warn" title={t('Einspeisevergütung noch nicht gesichert', 'Feed-in payment not yet certain')}>
+            {t(
+              `Gerechnet mit ${num(r.tariff.ct_per_kwh, locale, 2)} ct/kWh nach „${r.tariff.name}“. Die Auszahlung setzt die Genehmigung der EU-Kommission voraus. Ganz ohne Vergütung: Amortisation ${years(r.finance_without_tariff!.payback_years)}, Gewinn nach 20 Jahren ${eur(r.finance_without_tariff!.total_gain, locale)}.`,
+              `Calculated with ${num(r.tariff.ct_per_kwh, locale, 2)} ct/kWh. Payment depends on approval by the EU Commission. Without any payment: payback ${years(r.finance_without_tariff!.payback_years)}, gain after 20 years ${eur(r.finance_without_tariff!.total_gain, locale)}.`,
+            )}
+          </Notice>
+        )}
+
+        <Section
+          tinted
+          title={
+            {
+              summer: t(`Im Sommer kommen ${roof} Ihres Stroms vom Dach`, `In summer ${roof} of your electricity comes from the roof`),
+              transition: t(`Im Frühling und Herbst kommen ${roof} Ihres Stroms vom Dach`, `In spring and autumn ${roof} of your electricity comes from the roof`),
+              winter: t(`Im Winter kommen ${roof} Ihres Stroms vom Dach`, `In winter ${roof} of your electricity comes from the roof`),
+            }[season]
+          }
+          text={
+            design.battery_kwh
+              ? t('Wo Gelb über der dunklen Linie liegt, lädt der Überschuss den Speicher und geht danach ins Netz.', 'Where yellow lies above the dark line, the surplus charges the battery and then goes to the grid.')
+              : t('Wo Gelb über der dunklen Linie liegt, geht der Überschuss ins Netz.', 'Where yellow lies above the dark line, the surplus goes to the grid.')
+          }
+          aside={
+            <div className="w-full max-w-md">
+              <Choice hideLegend legend={t('Jahreszeit', 'Season')} value={season} onChange={setSeason} options={(['summer', 'transition', 'winter'] as const).map((v) => ({ value: v, label: seasonName[v] }))} />
+            </div>
+          }
+        >
+          <div className="mt-8">
             <Lines
-              title={t('Ein typischer Tag', 'A typical day')}
-              note={t('Mittlere Leistung in kW', 'Average power in kW')}
+              hideTitle
+              height={340}
+              title={t(`Ein typischer Tag, ${seasonName[season]}`, `A typical day, ${seasonName[season]}`)}
+              note={t('Mittlere Leistung in Kilowatt', 'Average power in kilowatts')}
               corner={t('Uhrzeit (kW)', 'Time (kW)')}
+              unit="kW"
               labels={times}
-              tableEvery={4}
-              tick={(i) => (i % 24 === 0 ? times[i] : i === 95 ? '24:00' : null)}
-              format={(v) => num(v, locale, Math.max(...day.pv, ...day.load) > 12 ? 0 : 1)}
-              area={t('Solarstrom', 'Solar')}
+              every={4}
+              tick={(i) => (i % 12 === 0 && i ? String(i / 4) : i === 95 ? '24' : null)}
+              format={(v) => num(v, locale, digits)}
               series={[
-                { name: t('Solarstrom', 'Solar'), color: SOLAR, values: day.pv },
-                { name: t('Verbrauch', 'Usage'), color: LOAD, values: day.load },
-                ...(design.battery_kwh ? [{ name: t('aus dem Speicher', 'from the battery'), color: STORAGE, values: day.discharge }] : []),
+                { name: t('Solarstrom', 'Solar'), ...SOLAR, values: typical.pv, sum: kwh(day(typical.pv), 1) },
+                { name: t('Verbrauch', 'Usage'), ...LOAD, values: typical.load, sum: kwh(day(typical.load), 1) },
+                ...(design.battery_kwh ? [{ name: t('aus dem Speicher', 'from the battery'), ...STORAGE, values: typical.discharge, sum: kwh(day(typical.discharge), 1) }] : []),
               ]}
             />
           </div>
-        </Card>
-        <Card>
-          <Lines
-            title={t('Kosten und Ersparnis über 20 Jahre', 'Cost and savings over 20 years')}
-            note={t('Kontostand der Anlage: startet mit dem Preis, unter null ist sie noch nicht bezahlt', 'Running balance: starts with the price, below zero it is not yet paid off')}
-            corner={t('Jahr', 'Year')}
-            labels={['0', ...r.finance.rows.map((x) => String(x.year))].map((y) => t(`Jahr ${y}`, `Year ${y}`))}
-            tick={(i) => (i % 5 === 0 ? String(i) : null)}
-            format={(v) => eur(v, locale)}
-            series={[{ name: t('Saldo', 'Balance'), color: '#0d666b', values: [-cost, ...r.finance.rows.map((x) => x.cumulative)] }]}
-          />
-        </Card>
-      </div>
+        </Section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <h2 className="mb-3 text-xl font-bold">{t('Preis', 'Price')}</h2>
-          <CostTable result={r} />
-        </Card>
-        <Card>
-          <h2 className="mb-3 text-xl font-bold">{t('Worauf die Rechnung beruht', 'What the calculation is based on')}</h2>
+        <Section title={t(`Übers Jahr kaufen Sie noch ${kwh(r.import_kwh.mean)} Strom`, `Over the year you still buy ${kwh(r.import_kwh.mean)}`)}>
+          <div className="mt-9 grid gap-x-12 gap-y-12 @3xl:grid-cols-2">
+            <StackedBars
+              title={t('Woher kommt Ihr Strom?', 'Where does your electricity come from?')}
+              note={t(`${kwh(r.load_kwh.mean)} Verbrauch, davon ${pct(r.autarky.mean, locale)} vom Dach`, `${kwh(r.load_kwh.mean)} used, ${pct(r.autarky.mean, locale)} of it from the roof`)}
+              corner={t('Monat (kWh)', 'Month (kWh)')}
+              unit="kWh"
+              max={most}
+              labels={months(locale)}
+              format={(v) => num(v, locale)}
+              series={[
+                { name: t('vom Dach', 'from the roof'), ...SOLAR, values: fromRoof },
+                { name: t('aus dem Netz', 'from the grid'), ...GRID, values: r.monthly.import },
+              ]}
+            />
+            <StackedBars
+              title={t('Wohin geht Ihr Solarstrom?', 'Where does your solar power go?')}
+              note={t(`${kwh(r.self_used_kwh.mean)} nutzen Sie selbst, das sind ${pct(r.self_consumption.mean, locale)} Eigenverbrauch`, `You use ${kwh(r.self_used_kwh.mean)} yourself, a self-consumption of ${pct(r.self_consumption.mean, locale)}`)}
+              corner={t('Monat (kWh)', 'Month (kWh)')}
+              unit="kWh"
+              max={most}
+              labels={months(locale)}
+              format={(v) => num(v, locale)}
+              series={[
+                { name: t('selbst genutzt', 'used on site'), ...SOLAR, values: r.monthly.self_used },
+                { name: t('ins Netz', 'to the grid'), ...GRID, values: r.monthly.export },
+              ]}
+            />
+          </div>
+        </Section>
+
+        <Section
+          title={r.payback_years.mean === null ? t('In 20 Jahren bezahlt sich die Anlage nicht ganz', 'The system does not quite pay for itself in 20 years') : t(`Nach ${years(r.payback_years.mean).replace('Jahre', 'Jahren')} ist die Anlage bezahlt`, `The system is paid off after ${years(r.payback_years.mean)}`)}
+        >
+          <div className="mt-9 grid gap-x-14 gap-y-12 @4xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <Lines
+              split
+              height={360}
+              title={t('Kosten und Ersparnis über 20 Jahre', 'Cost and savings over 20 years')}
+              note={t('Startet mit dem Preis. Unter null ist die Anlage noch nicht bezahlt.', 'Starts with the price. Below zero the system is not yet paid off.')}
+              corner={t('Jahr', 'Year')}
+              labels={balance.map((_, i) => t(`Jahr ${i}`, `Year ${i}`))}
+              tick={(i) => (i % 5 === 0 ? (i ? String(i) : t('Jahr 0', 'Year 0')) : null)}
+              format={(v) => eur(v, locale)}
+              marks={[
+                { index: 0, text: eur(balance[0], locale) },
+                { index: balance.length - 1, text: `${balance[balance.length - 1] > 0 ? '+' : ''}${eur(balance[balance.length - 1], locale)}` },
+              ]}
+              series={[{ name: t('Saldo', 'Balance'), ...LOAD, values: balance }]}
+            />
+            <div className="grid content-start gap-8">
+              <div>
+                <h3 className="mb-2 text-xl font-bold">{home ? t('Preis einschließlich Montage', 'Price including installation') : t('Nettopreis einschließlich Montage', 'Net price including installation')}</h3>
+                <CostTable result={r} />
+              </div>
+              <p className="text-muted">
+                {t(`Gewinn nach 20 Jahren: ${eur(r.finance.total_gain, locale)}`, `Gain after 20 years: ${eur(r.finance.total_gain, locale)}`)}
+                {r.finance.irr !== null && t(`, eine Rendite von ${pct(r.finance.irr, locale, 1)} im Jahr`, `, a return of ${pct(r.finance.irr, locale, 1)} per year`)}.
+              </p>
+            </div>
+          </div>
+        </Section>
+
+        <Section title={t('Worauf die Rechnung beruht', 'What the calculation is based on')}>
           <Assumptions design={design} r={r} />
-        </Card>
+          <p className="mt-8 max-w-prose text-sm text-pretty text-muted">
+            {t(
+              'Die Werte sind eine sorgfältige Schätzung und keine Zusage. Wetter, Verbrauch und Strompreise der nächsten Jahre kennt niemand genau; deshalb zeigen wir Spannen. Tarif- und Steuerangaben ersetzen keine Beratung.',
+              'These figures are a careful estimate, not a promise. Nobody knows future weather, usage and prices exactly, which is why we show ranges. Tariff and tax information does not replace advice.',
+            )}
+          </p>
+        </Section>
       </div>
-      <p className="max-w-prose text-sm text-muted">
-        {t(
-          'Die Werte sind eine sorgfältige Schätzung und keine Zusage. Wetter, Verbrauch und Strompreise der nächsten Jahre kennt niemand genau; deshalb zeigen wir Spannen. Tarif- und Steuerangaben ersetzen keine Beratung.',
-          'These figures are a careful estimate, not a promise. Nobody knows future weather, usage and prices exactly, which is why we show ranges. Tariff and tax information does not replace advice.',
-        )}
-      </p>
     </div>
   );
 }
@@ -217,16 +287,16 @@ export function CostTable({ result: r }: { result: Pick<Result, 'cost'> }) {
   };
   const c = r.cost;
   return (
-    <table className="tabular w-full">
+    <table className="w-full">
       <tbody>
         {c.lines.map((l) => (
           <tr key={l.key} className="border-b border-line">
-            <th scope="row" className="py-2 pr-4 text-left font-medium">{names[l.key] ?? l.key}</th>
-            <td className="py-2 text-right">{eur(l.net, locale)}</td>
+            <th scope="row" className="py-3 pr-4 text-left font-medium">{names[l.key] ?? l.key}</th>
+            <td className="py-3 text-right align-top">{eur(l.net, locale)}</td>
           </tr>
         ))}
         <tr className="border-b border-line">
-          <th scope="row" className="py-2 pr-4 text-left font-medium">
+          <th scope="row" className="py-3 pr-4 text-left font-medium">
             {t('Umsatzsteuer', 'VAT')} {pct(c.vat_rate, locale)}
             <span className="block text-sm font-normal text-muted">
               {c.vat_basis === 'zero_rate'
@@ -236,11 +306,11 @@ export function CostTable({ result: r }: { result: Pick<Result, 'cost'> }) {
                   : t('Über 30 kWp: Nullsteuersatz nur, wenn die Voraussetzungen im Einzelfall vorliegen', 'Above 30 kWp: zero rate only if the conditions are met in the individual case')}
             </span>
           </th>
-          <td className="py-2 text-right align-top">{eur(c.vat, locale)}</td>
+          <td className="py-3 text-right align-top">{eur(c.vat, locale)}</td>
         </tr>
         <tr>
-          <th scope="row" className="py-3 text-left font-bold">{t('Gesamt', 'Total')}</th>
-          <td className="py-3 text-right text-lg font-bold">{eur(c.total, locale)}</td>
+          <th scope="row" className="pt-4 text-left align-baseline text-lg font-bold">{t('Gesamt', 'Total')}</th>
+          <td className="figure-type pt-4 text-right align-baseline text-3xl">{eur(c.total, locale)}</td>
         </tr>
       </tbody>
     </table>
@@ -269,7 +339,7 @@ function Assumptions({ design, r }: { design: Design; r: Result }) {
       t('Einspeisung', 'Feed-in'),
       <>
         {r.tariff.name}: {num(r.tariff.ct_per_kwh, locale, 2)} ct/kWh <Badge tone={r.tariff.status === 'in_force' ? 'ok' : 'warn'}>{tariff}</Badge>{' '}
-        <a href={r.tariff.source_url} target="_blank" rel="noreferrer" className="text-petrol-700 underline">{t('Quelle', 'Source')}</a>
+        <a href={r.tariff.source_url} target="_blank" rel="noreferrer" className="link">{t('Quelle', 'Source')}</a>
         {r.tariff.export_cap !== null && <span className="block">{t(`Einspeisung auf ${pct(r.tariff.export_cap, locale)} der Leistung begrenzt`, `Feed-in limited to ${pct(r.tariff.export_cap, locale)} of the power`)}{!r.tariff.cap_permanent && t(', bis Smart Meter und Steuerbox eingebaut sind', ' until smart meter and control box are installed')}</span>}
       </>,
     ],
@@ -277,9 +347,9 @@ function Assumptions({ design, r }: { design: Design; r: Result }) {
     [t('Versionen', 'Versions'), `${t('Rechenkern', 'Engine')} ${a.engine_version}, ${a.price_list}, ${a.tariff}, ${t('Inbetriebnahme', 'commissioning')} ${date(design.commissioning, locale)}`],
   ];
   return (
-    <dl className="grid gap-3 text-sm">
+    <dl className="mt-7 grid gap-x-14 border-b border-line @3xl:grid-cols-2">
       {rows.map(([k, v]) => (
-        <div key={k} className="grid gap-0.5 sm:grid-cols-[9rem_1fr] sm:gap-3">
+        <div key={k} className="grid content-start gap-1 border-t border-line py-4 @lg:grid-cols-[9.5rem_1fr] @lg:gap-4">
           <dt className="font-semibold">{k}</dt>
           <dd className="text-pretty text-muted">{v}</dd>
         </div>
