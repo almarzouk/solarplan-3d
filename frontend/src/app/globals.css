@@ -1,0 +1,72 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/bricolage-grotesque';
+
+@theme {
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Instrument Sans Variable', ui-sans-serif, sans-serif;
+
+  --color-paper: #f3f6f7;
+  --color-ink: #10242b;
+  --color-muted: #4d6169; /* 6.3:1 on white, 5.8:1 on paper */
+  --color-line: #d5dfe2;
+  --color-petrol-50: #e9f3f3;
+  --color-petrol-100: #cfe5e5;
+  --color-petrol-600: #0d666b; /* 6.6:1 on white */
+  --color-petrol-700: #0a5156;
+  --color-petrol-900: #06343a;
+  --color-sun: #ffbf1f;
+  --color-sun-soft: #fff1c9;
+  --color-danger: #b3261e;
+  --color-warn: #8a5200;
+  --color-ok: #0a6b45;
+
+  /* Chart series, checked for colour-blind separation on white */
+  --color-solar: #c98500;
+  --color-grid: #4a63c8;
+  --color-storage: #008f6b;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  scroll-padding-top: 5rem;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-petrol-600);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+input[type='range'] {
+  accent-color: var(--color-petrol-600);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

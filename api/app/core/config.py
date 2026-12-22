@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     # Demo mode: one read-only account per role, data rebuilt every night.
     demo_mode: bool = False
     demo_reset_time: str = "05:30"  # Europe/Berlin
+    seed_designs: int = 64
     seed_private_password: str = ""  # accounts with write access; empty = no password login for them
 
     # Weather: "pvgis" fetches and caches; "fixture" reads recorded series (tests and CI, no network).

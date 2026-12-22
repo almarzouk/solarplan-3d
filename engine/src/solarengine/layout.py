@@ -210,7 +210,7 @@ def _fill_grid(region: BaseGeometry, face: Face, t: ModuleType, portrait: bool, 
         turn = exact if req.align == "compass" else round(exact / 90) * 90
     pivot = (0.0, 0.0)
     local = rotate(region, -turn, origin=pivot) if turn else region
-    x0, y0, x1, y1 = local.bounds
+    x0, y0, _x1, y1 = local.bounds
     if mode == "eastwest":
         block = 2 * depth + EW_RIDGE_GAP
         gap = EW_VALLEY_GAP if req.row_gap is None else req.row_gap

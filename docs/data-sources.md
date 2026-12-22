@@ -1,0 +1,20 @@
+# Data sources and licences
+
+| Data | Use | Terms |
+|---|---|---|
+| [PVGIS 5.3](https://re.jrc.ec.europa.eu/pvg_tools/en/), European Commission, JRC (SARAH-3, ERA5) | Hourly irradiance, temperature and wind; reference for the accuracy gate. Fetched once per grid cell and cached. | © European Union, PVGIS |
+| [Open Power System Data, Household Data, 2020-04-15](https://data.open-power-system-data.org/household_data/2020-04-15/) (CoSSMic project, Konstanz) | Four measured households, resampled to 15 minutes and normalised, in `engine/src/solarengine/data/households.npz` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adapted by `engine/tools/build_household_profiles.py` |
+| EEG 2023 rates, [Bundesnetzagentur](https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EEG_Foerderung/start.html) | Tariffs until 31 December 2026 | Official figures |
+| EEG 2027, [Bundesrat printed paper 735/26](https://dserver.bundestag.de/brd/2026/0735-26.pdf) | Tariffs from 1 January 2027, marked as pending until the EU Commission approves them | Official text |
+
+## Deliberately not used
+
+- **BDEW standard load profiles:** the publisher's site reserves its content and gives no licence for the files, so they are not
+  included. Households use the measured profiles above, businesses a model built from their opening hours.
+- **Google imagery or maps.**
+
+## Figures without an official source
+
+Marked as assumptions in the result as well: prices and products (invented), marketing deduction 0.7 ct/kWh, direct-marketing service
+0.5 ct/kWh plus 300 € per year, 15 % of exported energy in hours with negative prices, setbacks of 0.3 m to the edge, 0.2 m to obstacles
+and 1.25 m to party walls. The setbacks are cautious defaults that nobody has checked against the 16 state building codes yet.

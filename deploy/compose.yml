@@ -1,0 +1,46 @@
+# Production stack next to a shared Caddy and PostgreSQL on the external docker network `edge` (docs/operations.md).
+# CI builds the images. Put a .env next to this file (see .env.example), then:
+#   docker compose run --rm api solarctl migrate
+#   docker compose run --rm api solarctl seed      # demo data, first run calculates every design
+#   docker compose up -d
+name: solarplan
+x-api: &api
+  image: solarplan-api:latest
+  pull_policy: never
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    APP_ENV: production
+    COOKIE_SECURE: "true"
+    TRUST_PROXY_HEADERS: "true"
+  networks: [edge]
+
+services:
+  api:
+    <<: *api
+    container_name: solarplan-api
+    mem_limit: 384m
+
+  # Simulations (PostgreSQL queue), clean-up of expired data and the nightly demo reset.
+  worker:
+    <<: *api
+    container_name: solarplan-worker
+    command: ["solarctl", "worker"]
+    healthcheck: { disable: true }
+    mem_limit: 512m
+    cpus: 1.5
+
+  web:
+    image: solarplan-web:latest
+    pull_policy: never
+    container_name: solarplan-web
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://solarplan-api:8880
+    depends_on: [api]
+    networks: [edge]
+    mem_limit: 320m
+
+networks:
+  edge:
+    external: true

@@ -273,7 +273,7 @@ def add_designs(db: Session, people: dict[str, list[User]]) -> None:
     now = datetime.now(UTC)
     count = 0
     for i in range(80):
-        if count >= 64:
+        if count >= get_settings().seed_designs:
             break
         is_business = i % 4 == 3
         raw = business(rng, i) if is_business else home(rng, i)
