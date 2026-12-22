@@ -20,6 +20,8 @@ export default function Page() {
   const router = useRouter();
   const { user } = useUser();
   const savedAs = useDesigner((s) => s.savedAs);
+  const own = savedAs && !savedAs.order ? savedAs : null;
+  const order = savedAs?.order && user && ['planner', 'admin'].includes(user.role) ? savedAs : null;
   const [open, setOpen] = useState(false);
   const q = useQuery({
     queryKey: ['simulation', id],
@@ -46,7 +48,7 @@ export default function Page() {
             <Button variant="secondary" onClick={() => window.print()}>
               <Printer className="size-4" aria-hidden /> {t('Drucken', 'Print')}
             </Button>
-            {(!user || user.role === 'customer') && (
+            {(!user || user.role === 'customer' || order) && (
               <Button onClick={() => setOpen(true)}>
                 <Save className="size-4" aria-hidden /> {t('Speichern', 'Save')}
               </Button>
@@ -75,7 +77,7 @@ export default function Page() {
       ) : (
         <ResultView design={sim.input} result={sim.result!} />
       )}
-      <Dialog title={t('Entwurf speichern', 'Save design')} open={open} onClose={() => setOpen(false)}>
+      <Dialog title={order ? t(`Version für ${order.name}`, `Version for ${order.name}`) : t('Entwurf speichern', 'Save design')} open={open} onClose={() => setOpen(false)}>
         {!user ? (
           <div className="grid gap-4">
             <p>{t('Zum Speichern brauchen Sie ein Konto. Ihr Ergebnis bleibt solange erhalten.', 'You need an account to save. Your result is kept in the meantime.')}</p>
@@ -84,13 +86,48 @@ export default function Page() {
               <LinkButton variant="secondary" href={`/registrieren?weiter=/ergebnis/${id}`}>{t('Konto anlegen', 'Create account')}</LinkButton>
             </div>
           </div>
+        ) : order && !user.is_demo ? (
+          <OrderVersionForm simulation={id} order={order} />
         ) : user.is_demo ? (
           <Notice>{t('Das Demo-Konto kann nichts speichern. Planen und berechnen geht ohne Einschränkung.', 'The demo account cannot save. Planning and calculating work without limits.')}</Notice>
         ) : (
-          <SaveForm simulation={id} savedAs={savedAs} />
+          <SaveForm simulation={id} savedAs={own} />
         )}
       </Dialog>
     </PageShell>
+  );
+}
+
+function OrderVersionForm({ simulation, order }: { simulation: string; order: { id: string; name: string } }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/projects/${order.id}/versions`, { body: { simulation_id: simulation, name: order.name, note } });
+      useDesigner.getState().set({ savedAs: null });
+      router.push(`/team/vorgaenge/${order.id}`);
+    } catch (e) {
+      setError(e);
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <TextField label={t('Was haben Sie geändert?', 'What did you change?')} hint={t('Die Kundin oder der Kunde liest diese Notiz.', 'The customer can read this note.')} required maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+      {!!error && <ErrorNotice error={error} />}
+      <Button type="submit" busy={busy} className="justify-self-start">{t('Neue Version speichern', 'Save new version')}</Button>
+    </form>
   );
 }
 

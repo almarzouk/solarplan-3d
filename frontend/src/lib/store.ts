@@ -36,7 +36,8 @@ interface State {
   design: Design;
   past: Design[];
   future: Design[];
-  savedAs: { id: string; name: string } | null;
+  /** Where the draft came from: a saved design of the customer, or the order a planner is reviewing. */
+  savedAs: { id: string; name: string; order?: boolean } | null;
   step: number;
   view: View;
   tool: Tool;

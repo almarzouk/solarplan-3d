@@ -53,16 +53,18 @@ export function Privacy() {
               <li>Adresssuche: die Antwort wird 30 Tage zwischengespeichert, Ihre Eingabe nur als Prüfwert, ohne Bezug zu Ihnen.</li>
               <li>Konto: Name, E-Mail-Adresse, Telefonnummer (freiwillig) und ein Prüfwert des Passworts, nicht das Passwort selbst.</li>
               <li>Gespeicherte Entwürfe: bis Sie sie oder Ihr Konto löschen.</li>
+              <li>Angebotsanfragen: Adresse der Anlage, Telefonnummer, Nachricht, Angebote und Termine. Ohne Vertrag löschen wir sie 180 Tage nach dem Ende des Vorgangs. Einen zugehörigen Lastgang behalten wir bis zu 90 Tage, damit die Planung nachrechnen kann.</li>
+              <li>Verträge: angenommene Angebote und Inbetriebnahmeprotokolle bewahren wir nach § 147 AO und § 257 HGB auf. Solange lässt sich das Konto nicht vollständig löschen.</li>
               <li>Protokoll von Änderungen: wer, was, wann.</li>
               <li>Ihre IP-Adresse zum Schutz vor zu vielen Anfragen; sie steht nur kurz im Arbeitsspeicher und wird nicht gespeichert.</li>
             </ul>,
           ],
-          ['3. Rechtsgrundlage', 'Art. 6 Abs. 1 lit. b DSGVO für Planung und Konto, Art. 6 Abs. 1 lit. f DSGVO für Protokoll und Schutz vor Missbrauch.'],
-          ['4. Wer die Daten sieht', 'Sie sehen nur Ihre eigenen Entwürfe. Planung und Verwaltung der Firma sehen alle gespeicherten Entwürfe. Monteure sehen weder Entwürfe anderer Aufträge noch Preise.'],
+          ['3. Rechtsgrundlage', 'Art. 6 Abs. 1 lit. b DSGVO für Planung, Konto, Angebot und Vertrag, Art. 6 Abs. 1 lit. c DSGVO für die Aufbewahrung von Verträgen, Art. 6 Abs. 1 lit. f DSGVO für Protokoll und Schutz vor Missbrauch.'],
+          ['4. Wer die Daten sieht', 'Sie sehen nur Ihre eigenen Entwürfe. Planung und Verwaltung der Firma sehen alle gespeicherten Entwürfe. Monteure sehen nur die eigenen Termine mit Name, Adresse, Telefonnummer und Dachplan, aber keine Preise und keine Verbrauchsdaten.'],
           ['5. Abruf bei anderen Diensten', 'Alle Abrufe macht unser Server; Ihre IP-Adresse wird dabei nicht weitergegeben. Suchen Sie eine Adresse, geht der eingegebene Text an den Suchdienst Nominatim der OpenStreetMap Foundation (Großbritannien, Angemessenheitsbeschluss der EU). Luftbilder kommen von den Vermessungsverwaltungen der Länder Nordrhein-Westfalen und Baden-Württemberg; übertragen wird nur der Bildausschnitt.', 'Für einen neuen Ort ruft unser Server einmal Wetterdaten beim PVGIS-Dienst der Europäischen Kommission ab. Übertragen werden nur gerundete Koordinaten, keine Angaben zu Ihnen und nicht Ihre IP-Adresse.'],
           ['6. Cookies und Speicher im Browser', 'Ein Cookie für die Anmeldung (für Skripte nicht lesbar, sieben Tage) und eines für die Sprache. Der aktuelle Entwurf liegt im Speicher dieses Browser-Tabs und verschwindet, wenn Sie ihn schließen. Kein Tracking, keine Analyse, keine fremden Schriftarten; deshalb gibt es kein Einwilligungsbanner.'],
           ['7. Hosting', 'Anwendung und Datenbank laufen auf einem Server in Deutschland. Die Verbindung ist mit TLS verschlüsselt.'],
-          ['8. Ihre Rechte', 'Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch (Art. 15 bis 21 DSGVO) sowie auf Beschwerde bei einer Aufsichtsbehörde, in Nordrhein-Westfalen bei der Landesbeauftragten für Datenschutz und Informationsfreiheit. Ihr Konto löschen Sie selbst unter „Mein Konto“; alle Entwürfe werden dabei mitgelöscht.'],
+          ['8. Ihre Rechte', 'Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch (Art. 15 bis 21 DSGVO) sowie auf Beschwerde bei einer Aufsichtsbehörde, in Nordrhein-Westfalen bei der Landesbeauftragten für Datenschutz und Informationsfreiheit. Ihr Konto löschen Sie selbst unter „Mein Konto“; alle Entwürfe werden dabei mitgelöscht, solange kein Vertrag aufbewahrt werden muss.'],
         ],
       }}
       en={{
@@ -78,16 +80,18 @@ export function Privacy() {
               <li>Address search: the answer is cached for 30 days, your input only as a hash, without any link to you.</li>
               <li>Account: name, e-mail address, phone number (optional) and a password hash, not the password itself.</li>
               <li>Saved designs: until you delete them or your account.</li>
+              <li>Quote requests: address of the site, phone number, message, quotes and dates. Without a contract we delete them 180 days after the order was closed. We keep a related meter file for up to 90 days so that the planner can repeat the calculation.</li>
+              <li>Contracts: we keep accepted quotes and commissioning protocols as required by section 147 AO and section 257 HGB. Until then the account cannot be deleted completely.</li>
               <li>A log of changes: who, what, when.</li>
               <li>Your IP address, to protect against too many requests; it is held briefly in memory and not stored.</li>
             </ul>,
           ],
-          ['3. Legal basis', 'Art. 6(1)(b) GDPR for planning and the account, Art. 6(1)(f) GDPR for the log and abuse protection.'],
-          ['4. Who sees the data', 'You see only your own designs. The company’s planners and administrators see all saved designs. Installers see neither the designs of other jobs nor prices.'],
+          ['3. Legal basis', 'Art. 6(1)(b) GDPR for planning, the account, quotes and contracts, Art. 6(1)(c) GDPR for keeping contracts, Art. 6(1)(f) GDPR for the log and abuse protection.'],
+          ['4. Who sees the data', 'You see only your own designs. The company’s planners and administrators see all saved designs. Installers see only their own appointments with name, address, phone number and roof plan, but no prices and no usage data.'],
           ['5. Requests to other services', 'All requests are made by our server; your IP address is not passed on. When you search for an address, the text you enter goes to the Nominatim search service of the OpenStreetMap Foundation (United Kingdom, EU adequacy decision). Aerial images come from the survey authorities of North Rhine-Westphalia and Baden-Württemberg; only the image section is sent.', 'For a new location our server fetches weather data once from the European Commission’s PVGIS service. Only rounded coordinates are sent, nothing about you and not your IP address.'],
           ['6. Cookies and browser storage', 'One cookie for sign-in (not readable by scripts, seven days) and one for the language. The current draft is kept in this browser tab and disappears when you close it. No tracking, no analytics, no third-party fonts, so there is no consent banner.'],
           ['7. Hosting', 'Application and database run on a server in Germany. The connection is encrypted with TLS.'],
-          ['8. Your rights', 'You have the right of access, rectification, erasure, restriction, portability and objection (Art. 15 to 21 GDPR) and to complain to a supervisory authority. You can delete your account yourself under “My account”; all designs are deleted with it.'],
+          ['8. Your rights', 'You have the right of access, rectification, erasure, restriction, portability and objection (Art. 15 to 21 GDPR) and to complain to a supervisory authority. You can delete your account yourself under “My account”; all designs are deleted with it unless a contract has to be kept.'],
         ],
       }}
     />

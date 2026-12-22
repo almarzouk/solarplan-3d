@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { DesignList } from '@/components/design-list';
+import { CustomerOrders } from '@/components/orders/order-list';
 import { Guard } from '@/components/guard';
 import { PageShell } from '@/components/shell';
 import { Button, Card, ErrorNotice, LinkButton, Notice, TextField } from '@/components/ui';
@@ -23,6 +24,10 @@ export default function Page() {
                 <LinkButton href="/planer">{t('Neuer Entwurf', 'New design')}</LinkButton>
               </div>
               <DesignList base="/konto" />
+            </section>
+            <section>
+              <h2 className="mb-3 text-2xl font-bold">{t('Meine Vorgänge', 'My orders')}</h2>
+              <CustomerOrders />
             </section>
             <section className="max-w-xl">
               <h2 className="mb-3 text-xl font-bold">{t('Konto', 'Account')}</h2>

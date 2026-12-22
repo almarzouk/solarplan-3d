@@ -37,9 +37,26 @@ test('staff pages meet WCAG 2.1 AA checks', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Als Verwaltung ansehen' }).click();
   await expect(page.getByRole('heading', { name: 'Übersicht' })).toBeVisible();
-  for (const path of ['', '/entwuerfe', '/katalog', '/tarife', '/abstaende', '/nutzer', '/protokoll']) {
+  for (const path of ['', '/vorgaenge', '/entwuerfe', '/katalog', '/tarife', '/abstaende', '/nutzer', '/protokoll']) {
     await page.goto(`/team${path}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await clean(page, `/team${path}`);
+  }
+});
+
+test('orders and appointments meet WCAG 2.1 AA checks', async ({ page }) => {
+  for (const [name, list, link] of [['Kundin', '/konto', '/konto/vorgang/'], ['Planer', '/team/vorgaenge', '/team/vorgaenge/'], ['Monteur', '/team', '/team/termine/']]) {
+    await page.goto('/login');
+    await page.getByRole('button', { name: `Als ${name} ansehen` }).click();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).not.toHaveText(/Anmelden/);
+    await page.goto(list);
+    const links = page.locator(`main a[href^="${link}"]`);
+    await expect(links.first()).toBeVisible();
+    const hrefs = await links.evaluateAll((l) => l.map((a) => a.getAttribute('href')!));
+    for (const href of hrefs.slice(0, 4)) {
+      await page.goto(href);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await clean(page, href);
+    }
   }
 });

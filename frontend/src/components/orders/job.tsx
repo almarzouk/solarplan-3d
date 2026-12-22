@@ -1,0 +1,243 @@
+'use client';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FileText, MapPin, Phone, Plus, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Badge, Button, buttonClass, Card, Check, ErrorNotice, Loading, Notice, TextAreaField, TextField } from '@/components/ui';
+import { api } from '@/lib/api';
+import { date, num } from '@/lib/format';
+import { useI18n } from '@/lib/i18n';
+import { methodText, statusText, statusTone, type Job, type JobSummary } from '@/lib/orders';
+import type { User } from '@/lib/types';
+
+const tel = (p: string) => `tel:${p.replace(/[^+\d]/g, '')}`;
+const map = (a: string) => `https://www.openstreetmap.org/search?query=${encodeURIComponent(a)}`;
+
+function useSpan() {
+  const { locale } = useI18n();
+  return (j: JobSummary) => (j.starts_on === j.ends_on ? date(j.starts_on, locale) : `${date(j.starts_on, locale)} – ${date(j.ends_on, locale)}`);
+}
+
+export function JobList() {
+  const { t, locale } = useI18n();
+  const span = useSpan();
+  const q = useQuery({ queryKey: ['jobs'], queryFn: () => api<JobSummary[]>('/jobs') });
+  if (q.error) return <ErrorNotice error={q.error} retry={() => void q.refetch()} />;
+  if (!q.data) return <Loading />;
+  const open = q.data.filter((j) => j.status === 'scheduled').reverse();
+  const done = q.data.filter((j) => j.status !== 'scheduled');
+  const list = (items: JobSummary[]) => (
+    <ul className="grid gap-3">
+      {items.map((j) => (
+        <li key={j.id}>
+          <Link href={`/team/termine/${j.id}`} className="block rounded-2xl border border-line bg-white p-4 transition-colors hover:border-petrol-600">
+            <span className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="font-display text-lg font-bold">{span(j)}</span>
+              <Badge tone={statusTone(j.status)}>{statusText(j.status, t)}</Badge>
+            </span>
+            <span className="mt-1 block font-semibold">{j.customer}</span>
+            <span className="block text-muted">{j.address}</span>
+            <span className="tabular mt-1 block text-sm text-muted">{j.module_count} {t('Module', 'modules')}, {num(j.kwp, locale, 1)} kWp, {j.code}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="grid max-w-3xl gap-8">
+      <section>
+        <h2 className="mb-3 text-xl font-bold">{t('Anstehend', 'Upcoming')}</h2>
+        {open.length ? list(open) : <Card className="p-6 text-muted">{t('Für Sie ist gerade kein Termin eingetragen.', 'No appointment is scheduled for you right now.')}</Card>}
+      </section>
+      {done.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-bold">{t('Abgeschlossen', 'Completed')}</h2>
+          {list(done)}
+        </section>
+      )}
+    </div>
+  );
+}
+
+const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div>
+    <dt className="text-sm text-muted">{label}</dt>
+    <dd className="font-semibold">{children}</dd>
+  </div>
+);
+
+export function JobDetail({ id, user }: { id: string; user: User }) {
+  const { t, locale } = useI18n();
+  const span = useSpan();
+  const q = useQuery({ queryKey: ['job', id], queryFn: () => api<Job>(`/jobs/${id}`) });
+  if (q.error) return <ErrorNotice error={q.error} retry={() => void q.refetch()} />;
+  if (!q.data) return <Loading />;
+  const j = q.data;
+  return (
+    <div className="grid max-w-3xl gap-6">
+      <div>
+        <Link href="/team" className="mb-2 inline-block text-sm font-semibold text-petrol-700 hover:underline">← {t('Meine Termine', 'My appointments')}</Link>
+        <h1 className="text-3xl font-bold">{j.customer}</h1>
+        <p className="mt-1 text-muted">{span(j)}, {j.code}</p>
+        <p className="mt-2 text-lg">{j.address}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex">
+          <a href={tel(j.phone)} className={buttonClass()}><Phone className="size-4" aria-hidden /> {t('Anrufen', 'Call')}</a>
+          <a href={map(j.address)} target="_blank" rel="noreferrer" className={buttonClass('secondary')}><MapPin className="size-4" aria-hidden /> {t('Karte', 'Map')}</a>
+        </div>
+      </div>
+      {j.site_note && <Notice title={t('Hinweis der Planung', 'Note from the planner')}>{j.site_note}</Notice>}
+      <Card>
+        <h2 className="mb-3 text-xl font-bold">{t('Was wird gebaut', 'What to build')}</h2>
+        {/* eslint-disable-next-line @next/next/no-img-element -- private SVG from the API */}
+        <img src={`/api/v1/jobs/${j.id}/plan.svg`} alt={t(`Dachplan von oben mit ${j.module_count} Modulen, Norden ist oben`, `Roof plan from above with ${j.module_count} modules, north is up`)} className="mb-5 max-h-96 w-full object-contain" />
+        <dl className="grid gap-4 sm:grid-cols-2">
+          <Fact label={t('Module', 'Modules')}>{j.module_count} × {j.module.name}</Fact>
+          <Fact label={t('Wechselrichter', 'Inverter')}>{j.inverter}</Fact>
+          <Fact label={t('Speicher', 'Battery')}>{j.battery_kwh ? `${num(j.battery_kwh, locale, 1)} kWh` : t('keiner', 'none')}</Fact>
+          <Fact label={t('Verteilung', 'Distribution')}>{j.faces.map((f) => `${f.face}: ${f.modules}${f.tilt ? ` (${num(f.tilt, locale)}°)` : ''}`).join(', ')}</Fact>
+          <Fact label={t('Abstände', 'Clearances')}>{t(`Rand ${num(j.setback.edge_m, locale, 2)} m, Brandwand ${num(j.setback.party_wall_m, locale, 2)} m`, `Edge ${num(j.setback.edge_m, locale, 2)} m, party wall ${num(j.setback.party_wall_m, locale, 2)} m`)}</Fact>
+          {j.measured && <Fact label={t('Aufmaß', 'Measurement')}>{methodText(j.measured.method, t)}, {date(j.measured.at, locale)}{j.measured.note && `. ${j.measured.note}`}</Fact>}
+        </dl>
+      </Card>
+      {j.protocol ? (
+        <Card>
+          <h2 className="mb-3 text-xl font-bold">{t(`In Betrieb seit ${date(j.protocol.commissioned_on, locale)}`, `Running since ${date(j.protocol.commissioned_on, locale)}`)}</h2>
+          <p className="mb-4 text-muted">{t(`Abgenommen von ${j.protocol.signed_by}. Das Protokoll ist abgeschlossen und lässt sich nicht mehr ändern.`, `Accepted by ${j.protocol.signed_by}. The protocol is complete and can no longer be changed.`)}</p>
+          <a href={`/api/v1/jobs/${j.id}/protocol.pdf`} target="_blank" rel="noreferrer" className={buttonClass('secondary')}><FileText className="size-4" aria-hidden /> {t('Protokoll (PDF)', 'Protocol (PDF, German)')}</a>
+        </Card>
+      ) : (
+        <ProtocolForm j={j} demo={user.is_demo} />
+      )}
+    </div>
+  );
+}
+
+const CHECKS = ['connectors', 'earthing', 'rcd', 'labels', 'grid_code', 'instructed'] as const;
+interface Row {
+  modules: string;
+  voc: string;
+  isc: string;
+  insulation: string;
+  polarity: boolean;
+}
+interface Draft {
+  day: string;
+  rows: Row[];
+  checks: string[];
+  inverter_serial: string;
+  meter_number: string;
+  meter_reading: string;
+  remarks: string;
+  signed_by: string;
+}
+const row = (modules: string): Row => ({ modules, voc: '', isc: '', insulation: '', polarity: false });
+const value = (s: string) => Number(s.replace(',', '.'));
+
+/** Kept in this browser tab until it is sent, so a lost connection in the cellar loses nothing. */
+function ProtocolForm({ j, demo }: { j: Job; demo: boolean }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const key = `sp-protocol-${j.id}`;
+  const [d, setD] = useState<Draft>(() => {
+    try {
+      const saved = sessionStorage.getItem(key);
+      if (saved) return JSON.parse(saved) as Draft;
+    } catch {}
+    return { day: j.today, rows: [row(String(j.module_count))], checks: [], inverter_serial: '', meter_number: '', meter_reading: '', remarks: '', signed_by: '' };
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(d));
+    } catch {}
+  }, [key, d]);
+  const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
+  const patchRow = (i: number, p: Partial<Row>) => patch({ rows: d.rows.map((r, k) => (k === i ? { ...r, ...p } : r)) });
+  if (j.today < j.starts_on)
+    return <Notice title={t('Inbetriebnahmeprotokoll', 'Commissioning protocol')}>{t('Das Protokoll öffnet sich am ersten Montagetag.', 'The protocol opens on the first day of the installation.')}</Notice>;
+  const texts: Record<(typeof CHECKS)[number], string> = {
+    connectors: t('Steckverbinder und Leitungen auf der Gleichstromseite geprüft', 'Connectors and cables on the DC side checked'),
+    earthing: t('Erdung und Potenzialausgleich angeschlossen', 'Earthing and bonding connected'),
+    rcd: t('Fehlerstromschutz und Leitungsschutz ausgelöst und in Ordnung', 'Residual-current and circuit breakers tested'),
+    labels: t('Hausanschluss, Verteiler und Wechselrichter gekennzeichnet', 'Service panel, distribution board and inverter labelled'),
+    grid_code: t('Netz- und Anlagenschutz nach VDE-AR-N 4105 eingestellt', 'Grid protection set to VDE-AR-N 4105'),
+    instructed: t('Betreiber in Bedienung und Abschaltung eingewiesen', 'Operator shown how to run and shut down the system'),
+  };
+  const total = d.rows.reduce((n, r) => n + (Number(r.modules) || 0), 0);
+  const ready = d.checks.length === CHECKS.length && d.rows.every((r) => r.polarity) && total === j.module_count;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const body = {
+        commissioned_on: d.day,
+        strings: d.rows.map((r, i) => ({ name: `String ${i + 1}`, modules: Number(r.modules), voc: value(r.voc), isc: value(r.isc), insulation: value(r.insulation), polarity_ok: r.polarity })),
+        ...Object.fromEntries(CHECKS.map((c) => [c, d.checks.includes(c)])),
+        inverter_serial: d.inverter_serial,
+        meter_number: d.meter_number,
+        meter_reading: value(d.meter_reading),
+        remarks: d.remarks,
+        signed_by: d.signed_by,
+      };
+      qc.setQueryData(['job', j.id], await api<Job>(`/jobs/${j.id}/protocol`, { body }));
+      sessionStorage.removeItem(key);
+      await qc.invalidateQueries({ queryKey: ['jobs'] });
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+  const decimal = { inputMode: 'decimal' as const, pattern: '[0-9]+([.,][0-9]+)?', title: t('Eine Zahl, zum Beispiel 13,7', 'A number, for example 13.7'), required: true };
+  return (
+    <Card>
+      <h2 className="mb-1 text-xl font-bold">{t('Inbetriebnahmeprotokoll', 'Commissioning protocol')}</h2>
+      <p className="mb-5 text-muted">{t('Alle Werte und Prüfungen sind Pflicht. Nach dem Abschließen lässt sich nichts mehr ändern.', 'All readings and checks are required. Nothing can be changed after completion.')}</p>
+      <form onSubmit={submit} className="grid gap-6">
+        <TextField label={t('Tag der Inbetriebnahme', 'Commissioning day')} type="date" required min={j.starts_on} max={j.today} value={d.day} onChange={(e) => patch({ day: e.target.value })} />
+        <div className="grid gap-4">
+          {d.rows.map((r, i) => (
+            <fieldset key={i} className="rounded-xl border border-line p-4">
+              <legend className="px-1 font-semibold">String {i + 1}</legend>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <TextField label={t('Module', 'Modules')} inputMode="numeric" pattern="[0-9]+" required value={r.modules} onChange={(e) => patchRow(i, { modules: e.target.value })} />
+                <TextField label={t('Leerlauf (V)', 'Open circuit (V)')} {...decimal} value={r.voc} onChange={(e) => patchRow(i, { voc: e.target.value })} />
+                <TextField label={t('Kurzschluss (A)', 'Short circuit (A)')} {...decimal} value={r.isc} onChange={(e) => patchRow(i, { isc: e.target.value })} />
+                <TextField label={t('Isolation (MΩ)', 'Insulation (MΩ)')} {...decimal} value={r.insulation} onChange={(e) => patchRow(i, { insulation: e.target.value })} />
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <Check checked={r.polarity} onChange={(v) => patchRow(i, { polarity: v })} label={t('Polung richtig', 'Polarity correct')} />
+                {d.rows.length > 1 && (
+                  <Button variant="ghost" small onClick={() => patch({ rows: d.rows.filter((_, k) => k !== i) })}><Trash2 className="size-4" aria-hidden /> {t(`String ${i + 1} entfernen`, `Remove string ${i + 1}`)}</Button>
+                )}
+              </div>
+            </fieldset>
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button variant="secondary" disabled={d.rows.length >= 24} onClick={() => patch({ rows: [...d.rows, row(String(Math.max(0, j.module_count - total)))] })}><Plus className="size-4" aria-hidden /> {t('String hinzufügen', 'Add a string')}</Button>
+            <p className={total === j.module_count ? 'text-sm text-muted' : 'text-sm font-semibold text-danger'}>{t(`${total} von ${j.module_count} Modulen zugeordnet`, `${total} of ${j.module_count} modules assigned`)}</p>
+          </div>
+        </div>
+        <fieldset>
+          <legend className="mb-2 font-semibold">{t('Prüfungen', 'Checks')}</legend>
+          {CHECKS.map((c) => (
+            <Check key={c} label={texts[c]} checked={d.checks.includes(c)} onChange={(v) => patch({ checks: v ? [...d.checks, c] : d.checks.filter((x) => x !== c) })} />
+          ))}
+        </fieldset>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <TextField label={t('Seriennummer Wechselrichter', 'Inverter serial number')} required minLength={3} maxLength={40} value={d.inverter_serial} onChange={(e) => patch({ inverter_serial: e.target.value })} />
+          <TextField label={t('Zählernummer', 'Meter number')} required minLength={3} maxLength={40} value={d.meter_number} onChange={(e) => patch({ meter_number: e.target.value })} />
+          <TextField label={t('Zählerstand (kWh)', 'Meter reading (kWh)')} {...decimal} value={d.meter_reading} onChange={(e) => patch({ meter_reading: e.target.value })} />
+        </div>
+        <TextAreaField label={t('Bemerkungen (freiwillig)', 'Remarks (optional)')} maxLength={1000} value={d.remarks} onChange={(e) => patch({ remarks: e.target.value })} />
+        <TextField label={t('Abgenommen von (Name der Kundin oder des Kunden)', 'Accepted by (name of the customer)')} required minLength={2} maxLength={120} value={d.signed_by} onChange={(e) => patch({ signed_by: e.target.value })} />
+        {!!error && <ErrorNotice error={error} />}
+        {demo && <Notice>{t('Demo-Konto: Sie können das Protokoll ausfüllen, aber nicht abschließen.', 'Demo account: you can fill in the protocol but not complete it.')}</Notice>}
+        <Button type="submit" busy={busy} disabled={demo || !ready} className="w-full sm:w-auto sm:justify-self-start">{t('Protokoll abschließen', 'Complete the protocol')}</Button>
+        {!ready && !demo && <p className="-mt-4 text-sm text-muted">{t('Es fehlen noch Prüfungen, die Polung oder Module.', 'Checks, polarity or modules are still missing.')}</p>}
+      </form>
+    </Card>
+  );
+}

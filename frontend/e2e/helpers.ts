@@ -29,3 +29,5 @@ export async function planAndCalculate(page: Page) {
   await page.waitForURL(/\/ergebnis\//);
   await expect(page.getByText('Solarstrom im Jahr')).toBeVisible({ timeout: 90_000 });
 }
+
+export const origin = { origin: 'http://localhost:3880' };

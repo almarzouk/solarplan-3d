@@ -6,13 +6,16 @@ import type { ReactNode } from 'react';
 import { Guard } from '@/components/guard';
 import { Header } from '@/components/shell';
 import { useI18n } from '@/lib/i18n';
+import { useUser } from '@/lib/session';
 import type { Role } from '@/lib/types';
 
 export default function TeamLayout({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const path = usePathname();
+  const installer = useUser().user?.role === 'installer';
   const items: [string, string, Role[]][] = [
-    ['/team', t('Übersicht', 'Overview'), ['planner', 'installer', 'admin']],
+    ['/team', installer ? t('Meine Termine', 'My appointments') : t('Übersicht', 'Overview'), ['planner', 'installer', 'admin']],
+    ['/team/vorgaenge', t('Vorgänge', 'Orders'), ['planner', 'admin']],
     ['/team/entwuerfe', t('Entwürfe', 'Designs'), ['planner', 'admin']],
     ['/team/katalog', t('Katalog und Preise', 'Catalogue and prices'), ['planner', 'admin']],
     ['/team/tarife', t('Einspeiseregeln', 'Feed-in rules'), ['planner', 'admin']],

@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { AlertTriangle, CheckCircle2, Info, LoaderCircle } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { errorText } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
 
@@ -62,6 +62,14 @@ export function TextField({ label, hint, error, ...p }: InputHTMLAttributes<HTML
   return (
     <Field label={label} hint={hint} error={error}>
       {(a) => <input {...a} {...p} className={clsx(control, p.className)} />}
+    </Field>
+  );
+}
+
+export function TextAreaField({ label, hint, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: ReactNode; hint?: ReactNode }) {
+  return (
+    <Field label={label} hint={hint}>
+      {(a) => <textarea rows={3} {...a} {...p} className={clsx(control, 'py-2')} />}
     </Field>
   );
 }

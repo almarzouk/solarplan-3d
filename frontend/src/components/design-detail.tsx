@@ -9,8 +9,9 @@ import { dateTime } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
 import { useDesigner } from '@/lib/store';
 import type { Design, DesignSummary, Result, User } from '@/lib/types';
+import { RequestForm } from './orders/request-form';
 import { ResultView } from './result-view';
-import { Button, Dialog, ErrorNotice, Loading, SelectField } from './ui';
+import { Button, Dialog, ErrorNotice, LinkButton, Loading, SelectField } from './ui';
 
 interface Version {
   number: number;
@@ -20,7 +21,7 @@ interface Version {
   result: Result;
   simulation_id: string;
 }
-type Detail = DesignSummary & { current: Version; versions: Pick<Version, 'number' | 'created_at' | 'note'>[] };
+type Detail = DesignSummary & { order: { id: string; code: string } | null; current: Version; versions: Pick<Version, 'number' | 'created_at' | 'note'>[] };
 
 export function DesignDetail({ id, user }: { id: string; user: User }) {
   const { t, locale } = useI18n();
@@ -28,6 +29,7 @@ export function DesignDetail({ id, user }: { id: string; user: User }) {
   const qc = useQueryClient();
   const [number, setNumber] = useState<number | null>(null);
   const [ask, setAsk] = useState(false);
+  const [request, setRequest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const d = useQuery({ queryKey: ['design', id], queryFn: () => api<Detail>(`/designs/${id}`) });
@@ -76,7 +78,13 @@ export function DesignDetail({ id, user }: { id: string; user: User }) {
           <Button variant="secondary" disabled={!shown} onClick={edit}>
             <Pencil className="size-4" aria-hidden /> {t('Im Planer öffnen', 'Open in the planner')}
           </Button>
-          {mine && !user.is_demo && (
+          {mine &&
+            (d.data.order ? (
+              <LinkButton href={`/konto/vorgang/${d.data.order.id}`}>{t(`Vorgang ${d.data.order.code}`, `Order ${d.data.order.code}`)}</LinkButton>
+            ) : (
+              <Button onClick={() => setRequest(true)}>{t('Angebot anfordern', 'Request a quote')}</Button>
+            ))}
+          {mine && !user.is_demo && !d.data.order && (
             <Button variant="danger" onClick={() => setAsk(true)}>
               <Trash2 className="size-4" aria-hidden /> {t('Löschen', 'Delete')}
             </Button>
@@ -84,6 +92,9 @@ export function DesignDetail({ id, user }: { id: string; user: User }) {
         </div>
       </div>
       {old.error ? <ErrorNotice error={old.error} /> : shown ? <ResultView key={shown.number} design={shown.payload} result={shown.result} /> : <Loading />}
+      <Dialog title={t('Angebot anfordern', 'Request a quote')} open={request} onClose={() => setRequest(false)}>
+        <RequestForm design={id} address={d.data.address} user={user} />
+      </Dialog>
       <Dialog title={t('Entwurf löschen?', 'Delete this design?')} open={ask} onClose={() => setAsk(false)}>
         <p className="mb-4">{t('Alle Versionen und Ergebnisse werden endgültig gelöscht.', 'All versions and results will be permanently deleted.')}</p>
         {!!error && <ErrorNotice error={error} />}

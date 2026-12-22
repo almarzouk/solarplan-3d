@@ -129,9 +129,11 @@ def create(body: SaveIn, user: User = Depends(current_user), db: Session = Depen
 @router.get("/{design_id}")
 def read(design_id: uuid.UUID, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     d = visible(db, design_id, user)
+    order = projects.open_project(db, d.id)
     current = next(v for v in d.versions if v.number == d.current_version)
     return summary(d, current.simulation) | {
         "current": version_out(current),
+        "order": {"id": order.id, "code": order.code} if order else None,
         "versions": [{"number": v.number, "created_at": v.created_at, "note": v.note} for v in d.versions],
     }
 
