@@ -64,3 +64,12 @@ def quote_lines(p: PriceList, segment: str, kwp: float, flat_roof: bool, battery
         "total": round(net + vat, 2),
         "price_list": p.code,
     }
+
+
+def for_quote(cost: dict[str, Any], kwp: float) -> dict[str, Any]:
+    """A quote always states VAT, also for businesses that see net amounts in the calculator. Up to 30 kWp the zero rate applies to both."""
+    rate = 0.0 if kwp <= VAT_FREE_KWP else VAT
+    vat = round(cost["net"] * rate, 2)
+    return cost | {
+        "vat_rate": rate, "vat_basis": "standard" if rate else "zero_rate", "vat": vat, "total": round(cost["net"] + vat, 2),
+    }  # fmt: skip

@@ -7,19 +7,20 @@ from __future__ import annotations
 
 import logging
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from solarengine.geometry import box_corners
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.security import hash_password
-from app.models import CatalogItem, Design, PriceList, SetbackRule, Simulation, TariffVersion, User
+from app.models import CatalogItem, Design, PriceList, Project, SetbackRule, Simulation, TariffVersion, User
 from app.modules.designer import fill_area
-from app.schemas import AreaIn, DesignPayload, FillIn
+from app.schemas import AreaIn, DesignPayload, FillIn, MeasureIn, ProtocolIn, RequestIn, ScheduleIn, StringIn
+from app.services import projects as orders
 from app.services import simulations
 
 from . import reference
@@ -136,11 +137,12 @@ BUSINESSES = [
 def reset() -> None:
     with session_scope() as db:
         tables = [t for t in db.scalars(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")) if t not in KEEP]
-        db.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " CASCADE"))
+        db.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " RESTART IDENTITY CASCADE"))
         add_reference(db)
         people = add_people(db)
         db.commit()
         add_designs(db, people)
+        add_orders(db, people)
 
 
 def add_reference(db: Session) -> None:
@@ -314,6 +316,106 @@ def add_designs(db: Session, people: dict[str, list[User]]) -> None:
         db.commit()
         count += 1
     log.info("seeded %s designs", count)
+
+
+# How far each order got, in the order of the designs. The demo customer owns the first four designs.
+STAGES = [
+    "quoted", "commissioned", "accepted", "scheduled", "", "", "requested", "review", "commissioned", "scheduled", "requested", "quoted",
+    "registered", "accepted", "declined", "scheduled", "requested", "commissioned", "review", "scheduled", "registered", "cancelled",
+    "quoted", "scheduled", "measured", "registered", "review", "scheduled", "quoted", "registered", "requested", "scheduled",
+]  # fmt: skip
+MESSAGES = [
+    "Bitte rufen Sie am liebsten nach 17 Uhr an.", "Wir möchten noch vor dem Sommer starten.", "Der Zählerschrank ist von 1998, passt das?",
+    "Ist auch eine Wallbox möglich?", "", "Das Dach wurde 2019 neu gedeckt.",
+]  # fmt: skip
+
+
+def add_orders(db: Session, people: dict[str, list[User]]) -> None:
+    """Orders in every state, made by the same functions as real ones while the clock runs from the request to today."""
+    rng = random.Random(11)
+    real, today = datetime.now(UTC), orders.today()
+    planners, installers = people["planner"], people["installer"]
+    position = {u.id: i for i, u in enumerate(people["customer"])}
+    designs = sorted(db.scalars(select(Design)), key=lambda d: (position[d.owner_id], d.created_at, d.name))
+    upcoming = {u.id: today + timedelta(days=1 + i) for i, u in enumerate(installers)}
+    past = {u.id: today - timedelta(days=4 + i) for i, u in enumerate(installers)}
+    turns = {True: 0, False: 0}
+
+    def at(days: float) -> None:
+        orders.clock.set(real - timedelta(days=days))
+
+    for k, (d, stage) in enumerate(zip(designs, STAGES, strict=False)):
+        if not stage:
+            continue
+        built = stage in ("commissioned", "registered")
+        ago = rng.randint(1, 5) + rng.random()  # days since the last step
+        start = today
+        if built or stage == "scheduled":
+            # Demo and private installer take turns first, so both always have appointments.
+            turn = turns[built]
+            installer = installers[turn % 2 if turn < 4 else turn % len(installers)]
+            turns[built] += 1
+            days = 1 if d.segment == "home" else 2
+            if built:
+                past[installer.id] -= timedelta(days=days + 1)
+                start = past[installer.id]
+                ago = (today - start).days - days + 1
+            else:
+                start = upcoming[installer.id]
+                upcoming[installer.id] += timedelta(days=days + 2)
+        street, _, rest = d.address.partition(", ")
+        postcode, _, town = rest.partition(" ")
+        contact = {"phone": f"0151 000{rng.randint(1000, 9999)}", "street": street, "postcode": postcode, "town": town}
+        begin = ago + (30 if built else 14 if stage in ("scheduled", "accepted", "quoted", "declined") else 1)
+        d.created_at = d.versions[0].created_at = min(d.created_at, real - timedelta(days=begin + 2))
+        at(begin)
+        p = orders.request(db, d, RequestIn(design_id=d.id, message=rng.choice(MESSAGES), consent=True, **contact), d.owner)
+        planner = planners[k % 3]
+        at(begin - 0.8)
+        if stage == "review":
+            orders.take(p, planner)
+        if stage in ("measured", "quoted", "scheduled") or built:
+            method = rng.choice(["on_site", "drone"])
+            orders.measure(db, p, MeasureIn(matches=True, method=method, note="Maße stimmen, Sparrenabstand 70 cm."), planner)
+        if stage == "cancelled":
+            orders.cancel(db, p, "Wir verschieben den Umbau auf nächstes Jahr.", d.owner)
+        if stage in ("quoted", "accepted", "scheduled", "declined") or built:
+            at(begin - 2)
+            q = orders.send_quote(db, p, "Vielen Dank für Ihre Anfrage. Den Termin stimmen wir nach Ihrer Zusage mit Ihnen ab.", planner)
+            at(begin - 6)
+            if stage == "declined":
+                orders.decline(db, p, q.number, "Wir haben uns für eine kleinere Anlage entschieden.", d.owner)
+            elif stage != "quoted":
+                orders.accept(db, p, q.number, q.pdf_sha256, d.owner)
+        if built or stage == "scheduled":
+            at(begin - 8)
+            note = "Zufahrt über den Hof. Zählerschrank im Keller links."
+            orders.schedule(db, p, ScheduleIn(installer_id=installer.id, starts_on=start, days=days, site_note=note), planner)
+        if built:
+            at(ago)
+            orders.finish(db, p, protocol(q.data, start + timedelta(days=days - 1), d.owner.name, rng), installer)
+        if stage == "registered":
+            at(max(ago - 2, 0))
+            orders.register(db, p, f"SEE9{rng.randint(10**10, 10**11 - 1)}", d.owner)
+        p.updated_at = orders.now()
+        db.commit()
+    orders.clock.set(None)
+    log.info("seeded %s orders", db.scalar(select(func.count(Project.id))))
+
+
+def protocol(q: dict[str, Any], on: date, signed_by: str, rng: random.Random) -> ProtocolIn:
+    n = q["module_count"]
+    count = max(1, -(-n // 16))
+    sizes = [n // count + (i < n % count) for i in range(count)]
+    strings = [
+        StringIn(name=f"String {i + 1}", modules=m, voc=round(m * rng.uniform(38.6, 39.4), 1), isc=round(rng.uniform(13.4, 13.9), 2), insulation=round(rng.uniform(40, 400), 1), polarity_ok=True)
+        for i, m in enumerate(sizes)
+    ]  # fmt: skip
+    return ProtocolIn(
+        commissioned_on=on, strings=strings, connectors=True, earthing=True, rcd=True, labels=True, grid_code=True, instructed=True,
+        inverter_serial=f"MH{rng.randint(10**7, 10**8)}", meter_number=f"1EMH00{rng.randint(10**7, 10**8)}", meter_reading=round(rng.uniform(0, 3), 1),
+        remarks="", signed_by=signed_by,
+    )  # fmt: skip
 
 
 def check_counts() -> dict[str, int]:

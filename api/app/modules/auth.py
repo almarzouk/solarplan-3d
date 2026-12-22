@@ -130,7 +130,10 @@ def delete_account(body: PasswordIn, response: Response, user: User = Depends(cu
 
 def remove_customer(db: Session, user: User) -> None:
     from app.models import Design, DesignVersion, Simulation
+    from app.services import projects
 
+    for design_id in db.scalars(select(Design.id).where(Design.owner_id == user.id)).all():
+        projects.remove_for_design(db, design_id)
     designs = select(Design.id).where(Design.owner_id == user.id)
     db.execute(delete(DesignVersion).where(DesignVersion.design_id.in_(designs)))
     db.execute(delete(Design).where(Design.owner_id == user.id))

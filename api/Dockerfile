@@ -11,9 +11,7 @@ COPY api .
 RUN uv sync --frozen --no-dev
 
 FROM python:3.12-slim-bookworm
-# DejaVu: umlauts and the euro sign in generated PDFs.
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core && rm -rf /var/lib/apt/lists/* \
-    && useradd --uid 10001 --create-home app
+RUN useradd --uid 10001 --create-home app
 WORKDIR /app/api
 COPY --from=build --chown=app:app /app /app
 ENV PATH="/app/api/.venv/bin:$PATH" PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1

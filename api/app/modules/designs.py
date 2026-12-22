@@ -9,10 +9,10 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.audit import audit
 from app.core.db import get_db
 from app.core.deps import current_user
-from app.core.errors import AppError, forbidden, not_found
+from app.core.errors import AppError, conflict, forbidden, not_found
 from app.models import Design, DesignVersion, Simulation, User
 from app.schemas import DesignPayload
-from app.services import simulations
+from app.services import projects, simulations
 
 router = APIRouter(prefix="/designs", tags=["designs"])
 
@@ -147,6 +147,8 @@ def read_version(design_id: uuid.UUID, number: int, user: User = Depends(current
 @router.post("/{design_id}/versions", status_code=201)
 def add_version(design_id: uuid.UUID, body: SaveIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     d = owned(db, design_id, user)
+    if projects.open_project(db, d.id):
+        raise conflict("design_in_order", "Zu diesem Entwurf läuft ein Vorgang. Speichern Sie Änderungen als eigenen Entwurf.")
     sim = private_copy(db, finished_simulation(db, body.simulation_id, user), d.owner_id)
     d.name = body.name.strip()
     v = simulations.save_version(db, d, DesignPayload.model_validate(sim.input), sim, user, body.note)
@@ -166,6 +168,7 @@ def rename(design_id: uuid.UUID, body: RenameIn, user: User = Depends(current_us
 @router.delete("/{design_id}", status_code=204)
 def remove(design_id: uuid.UUID, user: User = Depends(current_user), db: Session = Depends(get_db)) -> None:
     d = owned(db, design_id, user)
+    projects.remove_for_design(db, d.id)
     sims = [v.simulation_id for v in d.versions]
     audit(db, user, "delete", "design", d.id)
     db.delete(d)

@@ -14,8 +14,9 @@ from app.core.db import get_db
 from app.core.deps import ADMIN, STAFF
 from app.core.errors import AppError, conflict, not_found
 from app.core.security import hash_password
-from app.models import AuditLog, CatalogItem, Design, DesignVersion, PriceList, SetbackRule, Simulation, TariffVersion, User
-from app.services import tariffs
+from app.models import AuditLog, CatalogItem, Design, DesignVersion, PriceList, Project, SetbackRule, Simulation, TariffVersion, User
+from app.modules.projects import due_soon
+from app.services import projects, tariffs
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -90,6 +91,8 @@ def overview(user: User = Depends(STAFF), db: Session = Depends(get_db)) -> dict
     since = func.now() - func.make_interval(0, 0, 0, 7)
     return {
         "designs": {seg: {"count": n, "kwp": round(k, 1)} for seg, n, k in rows},
+        "projects": {s: n for s, n in db.execute(select(Project.status, func.count()).group_by(Project.status))},
+        "registrations_due": due_soon(db, projects.today()),
         "customers": db.scalar(select(func.count()).where(User.role == "customer")),
         "simulations_7d": db.scalar(select(func.count()).where(Simulation.created_at > since)),
         "failed_7d": db.scalar(select(func.count()).where(Simulation.created_at > since, Simulation.status == "failed")),

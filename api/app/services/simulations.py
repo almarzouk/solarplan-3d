@@ -251,6 +251,13 @@ def cleanup(db: Session) -> int:
             "DELETE FROM simulations WHERE expires_at < now() AND NOT EXISTS (SELECT 1 FROM design_versions v WHERE v.simulation_id = simulations.id)"
         )
     )
+    # Requests that never became a contract go half a year after they were closed.
+    db.execute(
+        text(
+            "DELETE FROM projects p WHERE closed_at < now() - interval '180 days' AND NOT EXISTS "
+            "(SELECT 1 FROM quotes q WHERE q.project_id = p.id AND q.status IN ('accepted', 'replaced') AND q.decided_at IS NOT NULL)"
+        )
+    )
     db.execute(text("DELETE FROM simulation_cache WHERE used_at < now() - interval '90 days'"))
     db.execute(text("DELETE FROM meter_uploads WHERE expires_at < now()"))
     db.execute(text("DELETE FROM geocode_cache WHERE fetched_at < now() - interval '30 days'"))

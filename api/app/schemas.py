@@ -5,7 +5,7 @@ from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, StringConstraints, Tag, model_validator
 
 MAX_MODULES = 400
 MAX_KWP = 100.0
@@ -187,6 +187,76 @@ class FillIn(Strict):
     area: AreaIn
     max_modules: int | None = Field(default=None, ge=0, le=MAX_MODULES)
     target_kwh: float | None = Field(default=None, gt=0, le=2_000_000)
+
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True)]
+
+
+class RequestIn(Strict):
+    """Quote request for a saved design."""
+
+    design_id: UUID
+    phone: Text = Field(min_length=5, max_length=40, pattern=r"^[0-9 +()/\-]+$")
+    street: Text = Field(min_length=3, max_length=120)
+    postcode: str = Field(pattern=r"^[0-9]{5}$")
+    town: Text = Field(min_length=2, max_length=80)
+    message: Text = Field(default="", max_length=1000)
+    consent: Literal[True]
+
+
+class MeasureIn(Strict):
+    matches: bool
+    method: Literal["on_site", "drone", "plans"]
+    note: Text = Field(default="", max_length=500)
+
+
+class QuoteIn(Strict):
+    note: Text = Field(default="", max_length=600)
+
+
+class AcceptIn(Strict):
+    pdf_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    confirm: Literal[True]
+
+
+class ReasonIn(Strict):
+    reason: Text = Field(default="", max_length=500)
+
+
+class ScheduleIn(Strict):
+    installer_id: UUID
+    starts_on: date
+    days: int = Field(default=2, ge=1, le=14)
+    site_note: Text = Field(default="", max_length=600)
+
+
+class StringIn(Strict):
+    name: Text = Field(min_length=1, max_length=20)
+    modules: int = Field(ge=1, le=MAX_MODULES)
+    voc: float = Field(ge=10, le=1500)
+    isc: float = Field(ge=0.05, le=60)
+    insulation: float = Field(ge=1, le=100_000)  # megaohm; below 1 the system must not go into operation
+    polarity_ok: Literal[True]
+
+
+class ProtocolIn(Strict):
+    commissioned_on: date
+    strings: list[StringIn] = Field(min_length=1, max_length=24)
+    connectors: Literal[True]
+    earthing: Literal[True]
+    rcd: Literal[True]
+    labels: Literal[True]
+    grid_code: Literal[True]
+    instructed: Literal[True]
+    inverter_serial: Text = Field(min_length=3, max_length=40)
+    meter_number: Text = Field(min_length=3, max_length=40)
+    meter_reading: float = Field(ge=0, le=10_000_000)
+    remarks: Text = Field(default="", max_length=1000)
+    signed_by: Text = Field(min_length=2, max_length=120)
+
+
+class RegistrationIn(Strict):
+    number: str = Field(default="", pattern=r"^(SEE[0-9]{12})?$")
 
 
 class AddressIn(Strict):

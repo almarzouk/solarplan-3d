@@ -4,7 +4,21 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -196,3 +210,64 @@ class DesignVersion(WithId, Created, Base):
     note: Mapped[str] = mapped_column(String(500), default="")
     design: Mapped[Design] = relationship(back_populates="versions")
     simulation: Mapped[Simulation] = relationship()
+
+
+class Project(WithId, Created, Base):
+    """One customer order from the request to the registration of the running system.
+
+    requested -> review -> quoted -> accepted -> scheduled -> commissioned; declined and cancelled end it early.
+    """
+
+    __tablename__ = "projects"
+    __table_args__ = (Index("ix_projects_installer", "installer_id", "starts_on"),)
+    seq: Mapped[int] = mapped_column(Integer, Identity(), unique=True)
+    status: Mapped[str] = mapped_column(String(16), default="requested", index=True)
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    design_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("designs.id"), index=True)
+    planner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    phone: Mapped[str] = mapped_column(String(40))
+    street: Mapped[str] = mapped_column(String(120))
+    postcode: Mapped[str] = mapped_column(String(5))
+    town: Mapped[str] = mapped_column(String(80))
+    message: Mapped[str] = mapped_column(Text, default="")
+    measured: Mapped[dict[str, Any] | None]  # who confirmed which roof, when and how
+    installer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    starts_on: Mapped[date | None] = mapped_column(Date)
+    ends_on: Mapped[date | None] = mapped_column(Date)
+    site_note: Mapped[str] = mapped_column(Text, default="")  # planner to installer
+    protocol: Mapped[dict[str, Any] | None]
+    protocol_pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    commissioned_on: Mapped[date | None] = mapped_column(Date)
+    registration_due: Mapped[date | None] = mapped_column(Date)
+    registered_at: Mapped[datetime | None]
+    registration_number: Mapped[str] = mapped_column(String(20), default="")
+    closed_reason: Mapped[str] = mapped_column(String(500), default="")
+    closed_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+    customer: Mapped[User] = relationship(foreign_keys=[customer_id])
+    planner: Mapped[User | None] = relationship(foreign_keys=[planner_id])
+    installer: Mapped[User | None] = relationship(foreign_keys=[installer_id])
+    design: Mapped[Design] = relationship()
+    quotes: Mapped[list["Quote"]] = relationship(back_populates="project", cascade="all, delete-orphan", order_by="Quote.number")
+
+    @property
+    def code(self) -> str:
+        return f"V-{self.created_at.year}-{self.seq:04d}"
+
+
+class Quote(WithId, Created, Base):
+    """What the customer was offered. A database trigger refuses changes to the content after it was sent."""
+
+    __tablename__ = "quotes"
+    __table_args__ = (UniqueConstraint("project_id", "number"),)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    number: Mapped[int]
+    status: Mapped[str] = mapped_column(String(12), default="sent")  # sent | accepted | declined | replaced
+    design_version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("design_versions.id"))
+    valid_until: Mapped[date] = mapped_column(Date)
+    data: Mapped[dict[str, Any]]
+    pdf: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    pdf_sha256: Mapped[str] = mapped_column(String(64))
+    decided_at: Mapped[datetime | None]
+    project: Mapped[Project] = relationship(back_populates="quotes")
+    version: Mapped[DesignVersion] = relationship()

@@ -19,6 +19,7 @@ dependencies = [
     "certifi",
     "pyproj>=3.7,<3.8",
     "lxml>=5.3",
+    "typst>=0.15.2",
 ]
 
 [project.scripts]
