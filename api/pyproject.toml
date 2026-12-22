@@ -19,7 +19,6 @@ dependencies = [
     "certifi",
     "pyproj>=3.7,<3.8",
     "lxml>=5.3",
-    "fpdf2>=2.8",
 ]
 
 [project.scripts]
