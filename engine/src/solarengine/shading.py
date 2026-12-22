@@ -47,7 +47,9 @@ def box_edges(b: Box) -> np.ndarray:
 
 def chimney_edges(building: Building, o: RoofObstacle) -> np.ndarray:
     face = building.face(o.face)
-    base = np.array([[o.x - o.w / 2, o.y - o.h / 2], [o.x + o.w / 2, o.y - o.h / 2], [o.x + o.w / 2, o.y + o.h / 2], [o.x - o.w / 2, o.y + o.h / 2]])
+    base = np.array(
+        [[o.x - o.w / 2, o.y - o.h / 2], [o.x + o.w / 2, o.y - o.h / 2], [o.x + o.w / 2, o.y + o.h / 2], [o.x - o.w / 2, o.y + o.h / 2]]
+    )
     ring = face.to_xyz(base)
     ring[:, 2] = face.to_xyz(np.array([[o.x, o.y]]))[0, 2] + o.height
     return ring_edges(ring)
@@ -92,9 +94,7 @@ def sky_view(hor: np.ndarray, normal: np.ndarray, az: np.ndarray = AZ) -> np.nda
     """Share of the diffuse light a tilted surface still gets, relative to the same surface without obstacles."""
     el = np.radians(np.arange(1.0, 90.0, 2.0))
     phi = np.radians(az)
-    cos_inc = (
-        np.outer(np.cos(el), normal[0] * np.sin(phi) + normal[1] * np.cos(phi)) + normal[2] * np.sin(el)[:, None]
-    ).clip(min=0)
+    cos_inc = (np.outer(np.cos(el), normal[0] * np.sin(phi) + normal[1] * np.cos(phi)) + normal[2] * np.sin(el)[:, None]).clip(min=0)
     weight = cos_inc * np.cos(el)[:, None]
     free = np.degrees(el)[None, :, None] > hor[:, None, :]
     return (weight * free).sum(axis=(1, 2)) / weight.sum()
@@ -127,7 +127,10 @@ def shade_model(
     if neighbour_edges is not None and len(neighbour_edges):
         fixed.append(neighbour_edges)
     static = np.concatenate(fixed) if fixed else np.zeros((0, 2, 3))
-    roof = {f.id: np.concatenate([ring_edges(g.polygon) for g in building.faces if g.id != f.id] or [np.zeros((0, 2, 3))]) for f in building.faces}
+    roof = {
+        f.id: np.concatenate([ring_edges(g.polygon) for g in building.faces if g.id != f.id] or [np.zeros((0, 2, 3))])
+        for f in building.faces
+    }
 
     tilted = [m for m in modules if m.tilt > 0.5]
     tops, mids = {}, {}

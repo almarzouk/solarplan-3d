@@ -96,7 +96,9 @@ def heat_pump(hp: HeatPump, temperature: np.ndarray, clock: LocalClock) -> np.nd
 
     The annual electricity is heat demand divided by the seasonal COP; temperature only decides when it is used.
     """
-    smooth = np.convolve(np.pad(temperature, (STEPS_PER_DAY // 2, STEPS_PER_DAY // 2 - 1), mode="wrap"), np.ones(STEPS_PER_DAY) / STEPS_PER_DAY, "valid")
+    smooth = np.convolve(
+        np.pad(temperature, (STEPS_PER_DAY // 2, STEPS_PER_DAY // 2 - 1), mode="wrap"), np.ones(STEPS_PER_DAY) / STEPS_PER_DAY, "valid"
+    )
     space = np.maximum(hp.heating_limit - smooth, 0)
     hour = clock.quarter / 4
     water = np.where(((hour >= 5) & (hour < 7)) | ((hour >= 17) & (hour < 19)), 1.0, 0.0)

@@ -125,7 +125,9 @@ def compute_yield(design: Design, weather: Weather, losses: pv.Losses | None = N
     to_ac = (ac_sum / dc_sum if dc_sum else 0.0) * DT / n
     ac_kw = np.column_stack(ac_years) if ac_years else np.zeros((STEPS, 0))
     loss = 1 - module_dc.sum() / module_free.sum() if module_free.sum() else 0.0
-    return Yield(module_dc * to_ac, module_free * to_ac, weather.years, ac_kw, ac_kw.sum(axis=0) * DT, float(clipped / n), float(loss), quarters)
+    return Yield(
+        module_dc * to_ac, module_free * to_ac, weather.years, ac_kw, ac_kw.sum(axis=0) * DT, float(clipped / n), float(loss), quarters
+    )
 
 
 @dataclass(frozen=True)
@@ -192,7 +194,9 @@ def simulate(
 
     def money_for(own: tuple[float, float], out: tuple[float, float], feed: FeedIn) -> FinanceResult:
         return cash_flow(
-            FinanceInput(money.investment, money.price_ct_per_kwh, feed, money.maintenance_rate, money.price_increase, money.inverter_replacement),
+            FinanceInput(
+                money.investment, money.price_ct_per_kwh, feed, money.maintenance_rate, money.price_increase, money.inverter_replacement
+            ),
             own,
             out,
         )
@@ -202,7 +206,9 @@ def simulate(
     finance = money_for(own, out, money.feed_in)
     fallback = money_for(own, out, money.fallback_feed_in)
     per_case = [
-        money_for((float(self_used[i]), float(self_used[n + i])), (float(a["grid_export"][i]), float(a["grid_export"][n + i])), money.feed_in)
+        money_for(
+            (float(self_used[i]), float(self_used[n + i])), (float(a["grid_export"][i]), float(a["grid_export"][n + i])), money.feed_in
+        )
         for i in range(n)
     ]
 
@@ -222,7 +228,14 @@ def simulate(
     def typical_day(months: tuple[int, ...]) -> dict[str, list[float]]:
         sel = np.isin(MONTH_OF_STEP, months)
         shape = {}
-        for name, x in (("pv", flows.pv), ("load", flows.load), ("charge", flows.charge), ("discharge", flows.discharge), ("import", flows.grid_import), ("export", flows.grid_export)):
+        for name, x in (
+            ("pv", flows.pv),
+            ("load", flows.load),
+            ("charge", flows.charge),
+            ("discharge", flows.discharge),
+            ("import", flows.grid_import),
+            ("export", flows.grid_export),
+        ):
             shape[name] = [round(float(v), 3) for v in x[sel][:, new].mean(axis=1).reshape(-1, STEPS_PER_DAY).mean(axis=0)]
         return shape
 

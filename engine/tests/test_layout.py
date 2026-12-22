@@ -61,7 +61,11 @@ def test_flat_roof_modes(mode: str, align: str, azimuth: float) -> None:
     mods = fill(b, f, None, [], MOD, Rules(), FillRequest(mode=mode, align=align, latitude=51))
     assert len(mods) > 40
     assert validate(b, [], mods, MOD, Rules()) == []
-    want = ([180] if mode == "south" else [90, 270]) if align == "compass" else ([azimuth] if mode == "south" else [azimuth + 90, azimuth - 90])
+    want = (
+        ([180] if mode == "south" else [90, 270])
+        if align == "compass"
+        else ([azimuth] if mode == "south" else [azimuth + 90, azimuth - 90])
+    )
     for m in mods:
         tilt, az = orientation(f, m)
         assert tilt == pytest.approx(13)
@@ -98,7 +102,14 @@ def test_violations_are_reported() -> None:
     ]
     obs = [RoofObstacle("o", f, "window", 5.6, 2, 0.8, 1.2)]
     got = {(v.module, v.code) for v in validate(b, obs, mods, MOD, Rules())}
-    assert got == {("out", "outside"), ("a", "overlap"), ("b", "overlap"), ("t", "tilt_on_pitched"), ("x", "unknown_face"), ("w", "obstacle")}
+    assert got == {
+        ("out", "outside"),
+        ("a", "overlap"),
+        ("b", "overlap"),
+        ("t", "tilt_on_pitched"),
+        ("x", "unknown_face"),
+        ("w", "obstacle"),
+    }
 
 
 def test_party_wall_distance() -> None:

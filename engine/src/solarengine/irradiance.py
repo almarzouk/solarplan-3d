@@ -75,7 +75,9 @@ def quarter_year(w: Weather, year: int) -> QuarterYear:
     hourly = w.times
     sel = np.flatnonzero((hourly >= pd.Timestamp(year - 1, 12, 31, tz="UTC")) & (hourly < pd.Timestamp(year + 1, 1, 2, tz="UTC")))
     h = hourly[sel]
-    t = pd.date_range(f"{year}-01-01 00:07:30", periods=(366 if pd.Timestamp(year, 1, 1).is_leap_year else 365) * STEPS_PER_DAY, freq="15min", tz="UTC")
+    t = pd.date_range(
+        f"{year}-01-01 00:07:30", periods=(366 if pd.Timestamp(year, 1, 1).is_leap_year else 365) * STEPS_PER_DAY, freq="15min", tz="UTC"
+    )
     t = t[~((t.month == 2) & (t.day == 29))]
     x, x_new = h.as_unit("ns").asi8 / 3.6e12, t.as_unit("ns").asi8 / 3.6e12
 
@@ -108,9 +110,7 @@ class PlaneIrradiance:
 def plane_of_array(q: QuarterYear, tilt: float, azimuth: float, albedo: float = 0.2) -> PlaneIrradiance:
     aoi = np.asarray(pvlib.irradiance.aoi(tilt, azimuth, q.sun_zenith, q.sun_azimuth))
     airmass = pvlib.atmosphere.get_relative_airmass(np.minimum(q.sun_zenith, 89.9))
-    d = pvlib.irradiance.perez(
-        tilt, azimuth, q.dhi, q.dni, q.dni_extra, q.sun_zenith, q.sun_azimuth, airmass, return_components=True
-    )
+    d = pvlib.irradiance.perez(tilt, azimuth, q.dhi, q.dni, q.dni_extra, q.sun_zenith, q.sun_azimuth, airmass, return_components=True)
     circ = np.nan_to_num(np.asarray(d["poa_circumsolar"], float)).clip(min=0)
     sky = np.nan_to_num(np.asarray(d["poa_isotropic"], float) + np.asarray(d["poa_horizon"], float)).clip(min=0)
     beam = q.dni * np.cos(np.radians(aoi)).clip(min=0)

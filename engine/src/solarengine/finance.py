@@ -89,4 +89,6 @@ def cash_flow(inp: FinanceInput, self_used: tuple[float, float], exported: tuple
         produced += own + out
         costs_sum += costs
         rows.append(YearRow(y, own, out, savings, income, costs, net, total))
-    return FinanceResult(rows, payback, irr([-inp.investment] + [r.net for r in rows]), total, costs_sum / produced * 100 if produced else None)
+    return FinanceResult(
+        rows, payback, irr([-inp.investment] + [r.net for r in rows]), total, costs_sum / produced * 100 if produced else None
+    )

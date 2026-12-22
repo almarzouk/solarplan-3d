@@ -170,7 +170,9 @@ def winter_row_gap(rise: float, latitude: float) -> float:
     return rise / math.tan(math.radians(sun))
 
 
-def fill(building: Building, face: Face, area: Polygon | None, obstacles: list[RoofObstacle], t: ModuleType, rules: Rules, req: FillRequest) -> list[Module]:
+def fill(
+    building: Building, face: Face, area: Polygon | None, obstacles: list[RoofObstacle], t: ModuleType, rules: Rules, req: FillRequest
+) -> list[Module]:
     """Fill a roof face, or an area drawn on it, with as many modules as fit (or up to `max_modules`)."""
     region = usable_area(building, face, obstacles, rules)
     if area is not None:
@@ -178,7 +180,9 @@ def fill(building: Building, face: Face, area: Polygon | None, obstacles: list[R
             raise GeometryError("invalid_area", "The drawn area crosses itself")
         region = region.intersection(area)
     if req.keep:
-        region = region.difference(unary_union([footprint(m, t).buffer(rules.gap, join_style="mitre") for m in req.keep if m.face == face.id]))
+        region = region.difference(
+            unary_union([footprint(m, t).buffer(rules.gap, join_style="mitre") for m in req.keep if m.face == face.id])
+        )
     if region.is_empty:
         return []
     mode = req.mode if face.is_flat else "flush"
@@ -194,10 +198,14 @@ def fill(building: Building, face: Face, area: Polygon | None, obstacles: list[R
     if req.max_modules is not None:
         best = best[: req.max_modules]
     tilt = 0.0 if mode == "flush" else req.tilt
-    return [Module(f"{req.prefix}{i + 1}", face.id, round(x, 4), round(y, 4), rot, best_portrait, tilt) for i, (x, y, rot) in enumerate(best)]
+    return [
+        Module(f"{req.prefix}{i + 1}", face.id, round(x, 4), round(y, 4), rot, best_portrait, tilt) for i, (x, y, rot) in enumerate(best)
+    ]
 
 
-def _fill_grid(region: BaseGeometry, face: Face, t: ModuleType, portrait: bool, mode: str, req: FillRequest, rules: Rules) -> list[tuple[float, float, float]]:
+def _fill_grid(
+    region: BaseGeometry, face: Face, t: ModuleType, portrait: bool, mode: str, req: FillRequest, rules: Rules
+) -> list[tuple[float, float, float]]:
     w, full = (t.width, t.height) if portrait else (t.height, t.width)
     depth = full * math.cos(math.radians(req.tilt)) if mode != "flush" else full
     rise = full * math.sin(math.radians(req.tilt))
