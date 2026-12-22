@@ -71,3 +71,16 @@ test('first visitor at a place waits for the survey, and hears when it does not 
   await search();
   await expect(page.getByText('Die amtlichen Gebäudemodelle sind gerade nicht erreichbar')).toBeVisible();
 });
+
+test('a link with an address opens the planner at that building', async ({ page }) => {
+  await page.goto('/planer?gebaeude=halle#adresse=Musterweg%207,%2053115%20Bonn');
+  await expect(page.getByText('Ihr Gebäude aus dem amtlichen 3D-Modell')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Gebäude 1:/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Adresse suchen')).toHaveValue('Musterweg 7, 53115 Bonn');
+  await expect(page.getByRole('radio', { name: 'Gewerbe', exact: true })).toBeChecked();
+  expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe('/planer');
+
+  // Another building can still be chosen, and the link does not take it back.
+  await page.getByRole('button', { name: /^Gebäude 2:/ }).click();
+  await expect(page.getByRole('button', { name: /^Gebäude 2:/ })).toHaveAttribute('aria-pressed', 'true');
+});

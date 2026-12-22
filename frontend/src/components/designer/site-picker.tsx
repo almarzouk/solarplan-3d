@@ -2,11 +2,11 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { MapPin, Search } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { num } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
-import { clearRoof, useDesigner } from '@/lib/store';
+import { clearRoof, emptyDesign, useDesigner } from '@/lib/store';
 import type { NearbyBuilding, Vec2 } from '@/lib/types';
 import { Button, ErrorNotice, Loading, Notice, TextField } from '../ui';
 
@@ -16,6 +16,8 @@ interface Address {
   lon: number;
   state: string;
   exact: boolean;
+  /** Came with a link: the building there is taken without a click. */
+  linked?: boolean;
 }
 interface Nearby {
   status: 'ready' | 'loading' | 'outside' | 'unavailable';
@@ -67,6 +69,28 @@ export function SitePicker() {
     });
   const chosen = design.building.source === 'official' ? design.building.id : null;
   const items = nearby.data?.items ?? [];
+
+  // A link can bring the address along, for example in a letter to a company: /planer?gebaeude=halle#adresse=Musterweg 7, 53115 Bonn
+  // Behind the # it stays in the browser and out of the server's log.
+  const openLink = useEffectEvent(() => {
+    const asked = new URLSearchParams(location.hash.slice(1)).get('adresse')?.trim().slice(0, 120);
+    if (!asked) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    search.mutate(asked, {
+      onSuccess: (found) => {
+        setQuery(asked);
+        const hit = found.items.find((a) => a.exact);
+        if (!hit) return;
+        const s = useDesigner.getState();
+        if (s.savedAs) s.load(emptyDesign()); // a saved design stays as it is
+        choose({ ...hit, linked: true });
+      },
+    });
+  });
+  useEffect(() => openLink(), []);
+  const own = address?.linked ? items.find((b) => b.distance < 5) : undefined;
+  const takeOwn = useEffectEvent(() => own && pick(own));
+  useEffect(() => void takeOwn(), [own?.id]);
 
   return (
     <div className="grid gap-3">

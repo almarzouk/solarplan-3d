@@ -59,7 +59,7 @@ export function Designer() {
         const s = useDesigner.getState();
         if (s.savedAs) s.load(withSegment(emptyDesign(), 'business'));
         else s.change((d) => withSegment(d, 'business'));
-        history.replaceState(null, '', location.pathname);
+        history.replaceState(null, '', location.pathname + location.hash);
       }
       setReady(true);
     });
