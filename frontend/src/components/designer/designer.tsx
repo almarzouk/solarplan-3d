@@ -148,7 +148,7 @@ export function Designer() {
           role="group"
           aria-label={t('Zeichenfläche. Pfeiltasten verschieben die Auswahl.', 'Drawing area. Arrow keys move the selection.')}
         >
-          <div className={clsx('relative h-[43dvh] overflow-hidden lg:h-full', view === '3d' ? 'bg-linear-to-b from-[#a4c8ea] via-[#dfeaf0] to-[#a9ba88]' : view === 'top' ? 'bg-[#dde6d1]' : 'bg-white')}>
+          <div className={clsx('relative h-[43svh] overflow-hidden lg:h-full', view === '3d' ? 'bg-linear-to-b from-[#a4c8ea] via-[#dfeaf0] to-[#a9ba88]' : view === 'top' ? 'bg-[#dde6d1]' : 'bg-white')}>
             {!ready || !check ? (
               error ? (
                 <div className={clsx(beside, 'grid place-items-center p-6')}>
@@ -172,8 +172,8 @@ export function Designer() {
             <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2 lg:top-4 lg:right-4 lg:left-[27.5rem]">
               <div role="group" aria-label={t('Ansicht', 'View')} className="pointer-events-auto flex gap-0.5 rounded-full bg-white p-1 shadow-float">
                 {views.map(([v, name, Icon]) => (
-                  <button key={v} type="button" aria-pressed={view === v} onClick={() => set({ view: v })} className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold hover:bg-surface-2 aria-pressed:bg-ink aria-pressed:text-white">
-                    <Icon className="size-4" aria-hidden /> {name}
+                  <button key={v} type="button" aria-pressed={view === v} onClick={() => set({ view: v })} className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold whitespace-nowrap sm:px-3.5 hover:bg-surface-2 aria-pressed:bg-ink aria-pressed:text-white">
+                    <Icon className="size-4 max-[24rem]:hidden" aria-hidden /> {name}
                   </button>
                 ))}
               </div>
@@ -235,8 +235,8 @@ export function Designer() {
             )}
             {tooBig && <p role="alert" className="text-sm font-semibold text-danger">{t('Der Rechner ist auf 100 kWp begrenzt.', 'The calculator is limited to 100 kWp.')}</p>}
             {!!failed && <ErrorNotice error={failed} />}
-            <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-stretch lg:gap-4">
-              <dl className="flex min-w-0 items-end gap-4 sm:gap-8 lg:justify-between lg:gap-4">
+            <div className="flex items-center justify-between gap-3 sm:gap-4 lg:flex-col lg:items-stretch">
+              <dl className="flex min-w-0 items-end gap-3 sm:gap-8 lg:justify-between lg:gap-4">
                 <div>
                   <dt className="text-xs font-medium text-muted">{t('Module', 'Modules')}</dt>
                   <dd className="figure-type mt-1 text-xl lg:text-[1.7rem]" data-testid="module-count">{design.modules.length}</dd>
@@ -262,7 +262,7 @@ export function Designer() {
                       <span className="max-lg:sr-only">{t('Weiter zu ', 'Next: ')}</span>
                       {steps[step + 1]}
                     </span>
-                    <ArrowRight className="size-5" aria-hidden />
+                    <ArrowRight className="size-5 max-[26rem]:hidden" aria-hidden />
                   </Button>
                 ) : (
                   <Button className="shrink lg:grow lg:px-4" busy={busy} disabled={!design.modules.length || violations.length > 0 || tooBig} onClick={calculate} aria-label={design.modules.length ? t('Ertrag und Ersparnis berechnen', 'Calculate yield and savings') : undefined}>

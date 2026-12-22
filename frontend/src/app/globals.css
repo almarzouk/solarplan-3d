@@ -30,6 +30,19 @@
   --shadow-float: 0 1px 2px rgb(19 32 26 / 0.12), 0 8px 28px rgb(19 32 26 / 0.16);
 }
 
+/* First screen of the landing page when browser bars or a small phone leave little height. Its own height counts, because it stays the
+   same while the bars slide away. */
+@custom-variant short {
+  @container first (height < 46rem) {
+    @slot;
+  }
+}
+@custom-variant tiny {
+  @container first (height < 37rem) {
+    @slot;
+  }
+}
+
 html {
   background: #fff;
   color: var(--color-ink);

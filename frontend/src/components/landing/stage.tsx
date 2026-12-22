@@ -4,7 +4,7 @@
 import clsx from 'clsx';
 import { ArrowRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { yieldColor, yieldGradient, yieldRange } from '@/lib/colors';
 import { num, pct } from '@/lib/format';
 import { pose, rectangleSize, sunPosition, toXyz } from '@/lib/geometry';
@@ -37,17 +37,39 @@ const SHOTS: Shot[] = [
   { bearing: 202, angle: 30, distance: 0.88, focus: 0.72 },
   { bearing: 186, angle: 38, distance: 0.84, focus: 0.76 },
 ];
-/** Part of the screen that is free for the house. Step 2 leaves room for the tree on the right. */
-const WIDE: Inset[] = [{ left: 520, top: 250, bottom: 190 }, { left: 560, top: 64 }, { left: 540, right: 250, top: 100 }, { left: 560, top: 64, bottom: 130 }, { left: 560, top: 64, bottom: 170 }];
-const TALL: Inset[] = [{ top: 330, bottom: 190 }, { top: 70, bottom: 330 }, { top: 90, bottom: 330, right: 95 }, { top: 70, bottom: 330 }, { top: 110, bottom: 330, left: 14, right: 14 }];
+/** Borders of the screen that text or labels cover. Step 2 leaves room for the tree on the right. */
+const WIDE: Inset[] = [{ left: 520, top: 0.28, bottom: 0.21 }, { left: 560, top: 64 }, { left: 540, right: 250, top: 100 }, { left: 560, top: 64, bottom: 130 }, { left: 560, top: 64, bottom: 170 }];
+const TALL: Inset[] = [{ top: 300, bottom: 150 }, { top: 70, bottom: 330, left: 8, right: 40 }, { top: 90, bottom: 330, right: 95 }, { top: 70, bottom: 330 }, { top: 110, bottom: 330, left: 14, right: 14 }];
 const SUNS = [null, { day: 134, hour: 15.5 }, { day: 330, hour: 10 }, { day: 134, hour: 14 }, { day: 134, hour: 13.5 }];
 
-const wide = (on: () => void) => {
-  const q = matchMedia('(min-width: 64rem)');
-  q.addEventListener('change', on);
-  return () => q.removeEventListener('change', on);
-};
-const useWide = () => useSyncExternalStore(wide, () => matchMedia('(min-width: 64rem)').matches, () => true);
+const useMedia = (query: string, server: boolean) =>
+  useSyncExternalStore(
+    useCallback(
+      (on) => {
+        const q = matchMedia(query);
+        q.addEventListener('change', on);
+        return () => q.removeEventListener('change', on);
+      },
+      [query],
+    ),
+    () => matchMedia(query).matches,
+    () => server,
+  );
+
+/** On a phone the text stands above and below the house, and its height depends on screen, language and font size: measured, not guessed. */
+function useTall(words: RefObject<HTMLElement | null>, foot: RefObject<HTMLElement | null>, steps: RefObject<HTMLElement | null>): Inset[] {
+  const [tall, setTall] = useState(TALL);
+  useEffect(() => {
+    const [above, below, cards] = [words.current, foot.current, [...(steps.current?.children ?? [])].map((x) => x.firstElementChild as HTMLElement)];
+    if (!above || !below) return;
+    const sizes = new ResizeObserver(() =>
+      setTall(TALL.map((x, i) => (i ? { ...x, bottom: cards[i - 1].offsetHeight + 30 } : { top: above.offsetTop + above.offsetHeight + 8, bottom: below.offsetHeight - 20 }))),
+    );
+    [above, below, ...cards].forEach((el) => sizes.observe(el));
+    return () => sizes.disconnect();
+  }, [words, foot, steps]);
+  return tall;
+}
 
 export type Over = 'bright' | 'dark' | 'solid';
 
@@ -58,9 +80,13 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
   const [stage, setStage] = useState(0);
   const [top, setTop] = useState(true);
   const [ready, setReady] = useState(false);
-  const desktop = useWide();
+  const desktop = useMedia('(min-width: 64rem)', true);
+  const lying = useMedia('(orientation: landscape)', true); // a phone turned on its side: text left, house right
   const steps = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  const tall = useTall(words, foot, steps);
 
   // The day starts once the house is there: morning light first, then the sun climbs to noon.
   const start = useCallback(() => {
@@ -120,7 +146,7 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
             legend={stage === 4}
             zoom={false}
             shot={SHOTS[stage]}
-            inset={(desktop ? WIDE : TALL)[stage]}
+            inset={desktop ? WIDE[stage] : lying ? { ...WIDE[stage], left: 0.5, right: 0 } : tall[stage]}
             glide
             onReady={start}
             label={t('3D-Modell eines Hauses bei Bonn mit 28 Solarmodulen auf dem Süddach, umgeben von Garten, Bäumen und Rapsfeldern', '3D model of a house near Bonn with 28 solar modules on its south roof, surrounded by a garden, trees and rapeseed fields')}
@@ -135,7 +161,7 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
             )}
             {stage === 2 && (
               <>
-                <Tag at={[tree.x, tree.y, tree.height - 0.4]}>{t(`Baum, ${m(tree.height)} hoch`, `Tree, ${m(tree.height)} tall`)}</Tag>
+                <Tag at={[tree.x, tree.y, tree.height - 0.4]}>{desktop ? t(`Baum, ${m(tree.height)} hoch`, `Tree, ${m(tree.height)} tall`) : m(tree.height)}</Tag>
                 {(desktop ? design.roof_obstacles : []).map((o) => (
                   <Tag key={o.id} at={toXyz(faces.get(o.face)!, o.x, o.y, o.height)}>{o.kind === 'window' ? t('Dachfenster', 'Roof window') : t('Schornstein', 'Chimney')}</Tag>
                 ))}
@@ -152,25 +178,26 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
       </div>
 
       <div className="pointer-events-none relative -mt-[100svh]">
-        <div ref={hero} data-stage={0} className="relative flex h-svh flex-col">
+        <div ref={hero} data-stage={0} className="relative flex h-svh min-h-[23.5rem] flex-col [container:first/size]">
           <div aria-hidden className={clsx('absolute inset-y-0 left-0 -z-0 w-full transition-opacity duration-500 max-lg:h-3/5 lg:w-3/5', dark ? 'bg-linear-to-r from-ink/70 to-transparent max-lg:bg-linear-to-b' : 'bg-linear-to-r from-white/60 via-white/35 to-transparent max-lg:bg-linear-to-b')} />
           <div className={clsx('relative mx-auto w-full max-w-[88rem] grow px-4 pt-20 transition-colors duration-500 sm:px-8 lg:pt-[14svh]', dark && 'on-dark text-white')}>
             <h1 className="max-w-[11ch] text-[clamp(2.7rem,6.4vw,6.25rem)] leading-[0.96] font-extrabold tracking-[-0.035em]">{t('Ihr Solardach, geplant in 3D.', 'Your solar roof, planned in 3D.')}</h1>
-            <p className="mt-4 max-w-[27rem] text-[1.05rem] leading-relaxed font-medium lg:mt-6 lg:text-xl">
-              {t('Haus nachbauen, Dach belegen und für jede Viertelstunde sehen, was die Sonne bringt. Gerechnet mit zehn Jahren echter Wetterdaten.', 'Model your house, cover the roof and see what the sun delivers in every quarter-hour. Calculated with ten years of real weather data.')}
+            <p className="mt-4 max-w-[27rem] text-[1.05rem] leading-relaxed font-medium lg:mt-6 lg:text-xl tiny:hidden">
+              {t('Haus nachbauen, Dach belegen und für jede Viertelstunde sehen, was die Sonne bringt.', 'Model your house, cover the roof and see what the sun delivers in every quarter-hour.')}{' '}
+              <span className="short:hidden">{t('Gerechnet mit zehn Jahren echter Wetterdaten.', 'Calculated with ten years of real weather data.')}</span>
             </p>
-            <div className="pointer-events-auto mt-5 flex w-fit flex-wrap items-center gap-x-6 gap-y-3 lg:mt-8">
+            <div ref={words} className="pointer-events-auto mt-5 flex w-fit flex-wrap items-center gap-x-6 gap-y-3 lg:mt-8">
               <LinkButton href="/planer" className="min-h-13 px-7 text-lg">
                 {t('Dach planen', 'Plan your roof')} <ArrowRight className="size-5" aria-hidden />
               </LinkButton>
               <a href="#ablauf" className="link rounded font-semibold max-sm:hidden">{t('So funktioniert es', 'How it works')}</a>
             </div>
           </div>
-          <div className="pointer-events-auto relative bg-linear-to-t from-ink/80 to-transparent px-4 pt-8 pb-4 text-white sm:px-8">
+          <div ref={foot} className="pointer-events-auto relative bg-linear-to-t from-ink/80 to-transparent px-4 pt-8 pb-4 text-white sm:px-8">
             <div className="mx-auto max-w-[88rem]">
               <SunCurve
                 dark
-                className="h-28 lg:h-36"
+                className="h-28 lg:h-36 short:h-24"
                 values={curve}
                 from={FROM}
                 to={TO}
@@ -184,7 +211,10 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
                 text={t(`${clock(sunHour)} Uhr, ${power}, ${elevation > 0 ? `Sonne ${Math.round(elevation)} Grad hoch` : 'Sonne unter dem Horizont'}`, `${clock(sunHour)}, ${power}, ${elevation > 0 ? `sun ${Math.round(elevation)} degrees high` : 'sun below the horizon'}`)}
                 bubble={`${clock(Math.round(sunHour * 4) / 4)} · ${power}`}
               />
-              <p className="mt-2 px-4 text-sm text-white/90">{t('Ein echter Tag auf diesem Dach: 14. Mai 2022 in Bonn. Ziehen Sie die Sonne.', 'A real day on this roof: 14 May 2022 in Bonn. Drag the sun.')}</p>
+              <p className="mt-2 px-4 text-sm text-white/90">
+                <span className="short:hidden">{t('Ein echter Tag auf diesem Dach:', 'A real day on this roof:')} </span>
+                {t('14. Mai 2022 in Bonn. Ziehen Sie die Sonne.', '14 May 2022 in Bonn. Drag the sun.')}
+              </p>
             </div>
           </div>
         </div>
@@ -219,7 +249,7 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
 function Step({ stage, title, children }: { stage: number; title: string; children: ReactNode }) {
   return (
     <section data-stage={stage} className="mx-auto flex min-h-[115svh] w-full max-w-[88rem] items-end px-3 pb-3 sm:px-8 lg:items-center lg:pb-0">
-      <div className="pointer-events-auto grid w-full gap-4 rounded-3xl bg-white p-6 text-[1.05rem] leading-relaxed lg:max-w-[27rem] lg:p-8 lg:text-lg">
+      <div className="pointer-events-auto grid w-full gap-4 rounded-3xl bg-white p-6 text-[1.05rem] leading-relaxed max-lg:landscape:w-1/2 lg:max-w-[27rem] lg:p-8 lg:text-lg">
         <h2 className="text-3xl font-extrabold lg:text-4xl">{title}</h2>
         {children}
       </div>

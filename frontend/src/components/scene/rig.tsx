@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-/** Canvas borders covered by other content, in pixels. */
+/** Canvas borders covered by other content, in pixels; a value below 1 is a share of the canvas. */
 export interface Inset {
   left?: number;
   right?: number;
@@ -73,7 +73,9 @@ export function Rig({ radius, height, shot, inset, glide }: { radius: number; he
   const touched = useRef(false);
 
   const { bearing = 148, angle = 18, distance = 1, focus = 0.42 } = shot;
-  const { left = 0, right = 0, top = 0, bottom = 0 } = inset ?? {};
+  const covered = (v = 0, full: number) => (v < 1 ? v * full : v);
+  const [left, right] = [covered(inset?.left, size.width), covered(inset?.right, size.width)];
+  const [top, bottom] = [covered(inset?.top, size.height), covered(inset?.bottom, size.height)];
 
   const show = (p: Pose) => {
     now.current = p;
