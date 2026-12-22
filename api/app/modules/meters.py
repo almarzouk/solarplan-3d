@@ -1,3 +1,4 @@
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -12,6 +13,7 @@ from app.models import MeterUpload, User
 from app.services import meters
 
 router = APIRouter(prefix="/meter-uploads", tags=["meter files"])
+_slots = threading.BoundedSemaphore(2)  # reading a file takes memory
 
 
 @router.post("", status_code=201, dependencies=[Depends(limit("meter", lambda: 20, 3600))])
@@ -21,7 +23,9 @@ def upload(
     """Quarter-hour values of one year. The file itself is not kept, only the values, and those only for a while."""
     if file.size is not None and file.size > meters.MAX_BYTES:
         raise AppError(422, "meter_too_large", "Die Datei ist größer als 4 MB.")
-    m = meters.parse(file.file.read(meters.MAX_BYTES + 1), unit)
+    db.commit()  # gives the connection back while the file is read
+    with _slots:
+        m = meters.parse(file.file.read(meters.MAX_BYTES + 1), unit)
     s = get_settings()
     owner = user if user is not None and not user.is_demo else None
     keep = timedelta(days=s.meter_ttl_days) if owner else timedelta(hours=s.anonymous_ttl_hours)

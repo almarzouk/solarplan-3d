@@ -14,6 +14,7 @@ from app.core.errors import AppError
 
 MAX_BYTES = 4_000_000
 MAX_LINES = 80_000
+MAX_LINE = 1000  # characters
 STEPS = 35_040
 STEP = timedelta(minutes=15)
 FORMATS = ("%d.%m.%Y %H:%M", "%d.%m.%Y %H:%M:%S", "%d.%m.%y %H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S")
@@ -68,9 +69,12 @@ def parse(raw: bytes, unit: str) -> Meter:
         content = raw.decode("latin-1")
     if "\x00" in content:
         raise _bad("meter_not_csv", "Das ist keine CSV-Datei.")
-    lines = content.splitlines()
-    if len(lines) > MAX_LINES:
+    content = content.replace("\r\n", "\n").replace("\r", "\n")
+    if content.count("\n") > MAX_LINES:
         raise _bad("meter_too_long", "Die Datei hat zu viele Zeilen.")
+    lines = content.split("\n")
+    if max(map(len, lines)) > MAX_LINE:
+        raise _bad("meter_not_csv", "Das ist keine CSV-Datei.")
     sample = "\n".join(lines[:50])
     sep = max((";", "\t", ","), key=sample.count)
     if sample.count(sep) == 0:
@@ -81,7 +85,7 @@ def parse(raw: bytes, unit: str) -> Meter:
     values: list[float] = []
     fmt: str | None = None
     for no, line in enumerate(lines, 1):
-        cells = [c.strip().strip('"') for c in line.split(sep)]
+        cells = [c.strip().strip('"') for c in line.split(sep, 20)]
         if not any(cells):
             continue
         try:

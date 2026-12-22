@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.audit import audit
 from app.core.db import get_db
-from app.core.deps import current_user
+from app.core.deps import current_user, may_see
 from app.core.errors import AppError, conflict, forbidden, not_found
 from app.models import Design, DesignVersion, Simulation, User
-from app.schemas import DesignPayload
+from app.schemas import DesignPayload, Line, Text
 from app.services import projects, simulations
 
 router = APIRouter(prefix="/designs", tags=["designs"])
@@ -19,23 +19,24 @@ router = APIRouter(prefix="/designs", tags=["designs"])
 
 class SaveIn(BaseModel):
     simulation_id: uuid.UUID
-    name: str = Field(min_length=1, max_length=120)
-    note: str = Field(default="", max_length=500)
+    name: Line = Field(min_length=1, max_length=120)
+    note: Text = Field(default="", max_length=500)
 
 
 class RenameIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: Line = Field(min_length=1, max_length=120)
 
 
 def visible(db: Session, design_id: uuid.UUID, user: User) -> Design:
     """Customers see their own designs, planners and admins all. Others get 404, so ids reveal nothing."""
     d = db.scalar(select(Design).where(Design.id == design_id).options(selectinload(Design.versions)))
-    if d is None or not (user.role in ("planner", "admin") or d.owner_id == user.id):
+    if d is None or not may_see(user, d.owner):
         raise not_found("Entwurf")
     return d
 
 
 def owned(db: Session, design_id: uuid.UUID, user: User) -> Design:
+    db.execute(select(Design.id).where(Design.id == design_id).with_for_update())  # a request and a new version must not cross
     d = visible(db, design_id, user)
     if d.owner_id != user.id:
         raise forbidden()
@@ -94,6 +95,8 @@ def index(
     stmt = select(Design).join(User, Design.owner_id == User.id)
     if user.role == "customer":
         stmt = stmt.where(Design.owner_id == user.id)
+    if user.is_demo:
+        stmt = stmt.where(User.is_seed)
     if segment:
         stmt = stmt.where(Design.segment == segment)
     if q:

@@ -44,6 +44,7 @@ class User(WithId, Created, Base):
     password_hash: Mapped[str | None] = mapped_column(String(200))
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_seed: Mapped[bool] = mapped_column(Boolean, default=False)  # made up by the seeder; the only people a demo account may see
 
 
 class UserSession(WithId, Created, Base):

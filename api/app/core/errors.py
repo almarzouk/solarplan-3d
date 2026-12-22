@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM = "application/problem+json"
@@ -44,6 +45,11 @@ def install_error_handlers(app: FastAPI) -> None:
             {"location": ".".join(str(p) for p in e["loc"]), "message": str(e["msg"]).removeprefix("Value error, ")} for e in exc.errors()
         ]
         return problem(422, "validation_failed", "Bitte die Eingaben prüfen.", {"errors": errors[:20]})
+
+    @app.exception_handler(DataError)
+    async def _data(_: Request, exc: DataError) -> JSONResponse:
+        """A value the database cannot store or compare, such as a zero character in a search."""
+        return problem(422, "validation_failed", "Bitte die Eingaben prüfen.")
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:

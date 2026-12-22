@@ -20,6 +20,7 @@ from app.schemas import MAX_KWP, DesignPayload, ManualBuilding, OfficialBuilding
 
 from . import lod2
 
+MAX_ROOF_M2 = 10_000.5  # 100 by 100 metres; 100 kWp need far less, and filling a huge roof would block the server
 DEFAULT_RULE = SetbackRule(state="", name="Standard", edge_m=0.3, obstacle_m=0.2, party_wall_m=1.25, source="", confirmed=False)
 
 
@@ -49,11 +50,21 @@ def geometry_error(e: GeometryError) -> AppError:
     return AppError(422, e.code, "Das Gebäude kann so nicht berechnet werden.")
 
 
+def ring_area(points: list[tuple[float, float]]) -> float:
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1], strict=True)) / 2
+
+
+def ensure_size(area: float) -> None:
+    if area > MAX_ROOF_M2:
+        raise AppError(422, "roof_too_large", "Das Dach ist größer als 10.000 m². Bitte planen Sie einen Teil davon.")
+
+
 def make_building(db: Session, b: ManualBuilding | OfficialBuildingIn) -> tuple[Building, list[dict[str, Any]]]:
     try:
         if isinstance(b, OfficialBuildingIn):
             building, near = lod2.make_building(db, b.id, b.height_offset, b.pitch_factor)
             return building, [{"roofs": [_ring(r) for r in n.roofs], "walls": [_ring(w) for w in n.walls]} for n in near]
+        ensure_size(abs(ring_area(b.footprint)))
         return build_manual(b.footprint, b.roof, b.eave_height, b.pitch, b.azimuth, tuple(b.party_edges)), []
     except GeometryError as e:
         raise geometry_error(e) from e
@@ -78,7 +89,9 @@ def context(db: Session, p: DesignPayload) -> Context:
         ensure_location(db, p.building.id, p.location.lat, p.location.lon)
         site = hashlib.sha256(json.dumps(neighbours).encode()).hexdigest()
     mt, item = module_type(db, p.module_type)
-    s = setback(db, p.location.state)
+    # The rules of the state: for a measured building we know it, whatever the browser sent.
+    state = lod2.REGIONS[lod2.get(db, p.building.id).region].state if isinstance(p.building, OfficialBuildingIn) else p.location.state
+    s = setback(db, state)
     return Context(
         building,
         mt,
@@ -104,6 +117,12 @@ def violations(c: Context) -> list[dict[str, str]]:
     known = {f.id for f in c.building.faces}
     out = [{"id": o.id, "code": "unknown_face"} for o in c.obstacles if o.face not in known]
     return out + [{"id": v.module, "code": v.code} for v in validate(c.building, c.obstacles, c.modules, c.module_type, c.rules)]
+
+
+def ensure_on_sale(c: Context) -> None:
+    """Old designs with a retired module can be opened, but not calculated again or offered."""
+    if not c.item.is_active:
+        raise AppError(422, "module_retired", "Dieses Modul bieten wir nicht mehr an. Bitte wählen Sie ein anderes.")
 
 
 def ensure_valid(c: Context) -> float:

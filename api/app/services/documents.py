@@ -6,6 +6,7 @@ User text reaches Typst only as JSON data, never as markup, and the compiler see
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, date, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -18,6 +19,7 @@ from solarengine import layout
 from .layouts import Context
 
 ASSETS = Path(__file__).parents[1] / "assets"
+LONG_WORD = re.compile(r"\S{24}(?=\S)")
 COMPANY = {"name": "Mertenhof Solar GmbH", "street": "Musterstraße 1", "town": "53111 Bonn", "email": "kontakt@mertenhof-solar.example"}
 
 
@@ -26,10 +28,19 @@ def _fonts() -> typst.Fonts:
     return typst.Fonts(include_system_fonts=False, include_embedded_fonts=False, font_paths=[str(ASSETS / "fonts")])
 
 
+def _soft(value: Any) -> Any:
+    """Long words get invisible places to break, so that no text runs over its neighbour or off the page."""
+    if isinstance(value, str):
+        return LONG_WORD.sub("\\g<0>\u200b", value)
+    if isinstance(value, dict):
+        return {k: _soft(v) for k, v in value.items()}
+    return [_soft(v) for v in value] if isinstance(value, list) else value
+
+
 def _pdf(template: str, data: dict[str, Any], plan: str = "") -> bytes:
     out = typst.compile(
         str(ASSETS / template), root=str(ASSETS), font_paths=_fonts(), format="pdf", timestamp=datetime.now(UTC).replace(microsecond=0),
-        sys_inputs={"data": json.dumps(data | {"company": COMPANY}, ensure_ascii=False), "plan": plan},
+        sys_inputs={"data": json.dumps(_soft(data) | {"company": COMPANY}, ensure_ascii=False), "plan": plan},
     )  # fmt: skip
     assert isinstance(out, bytes)
     return out
@@ -123,11 +134,12 @@ def roof_plan(c: Context) -> str:
     """Roof from above, north up, with every module. Holds only numbers and face ids."""
     pts = np.concatenate([f.polygon[:, :2] for f in c.building.faces])
     lo, hi = pts.min(0), pts.max(0)
-    w, h = (hi - lo) + 2.4
-    px = max(w, h) / 100
+    px = float(max(hi - lo)) / 85  # drawing unit: about one hundredth of the picture
+    edge = px * 7.5
+    w, h = (hi - lo) + 2 * edge
 
     def path(ring: np.ndarray) -> str:
-        return " ".join(f"{x - lo[0] + 1.2:.2f},{hi[1] - y + 1.2:.2f}" for x, y in ring[:, :2])
+        return " ".join(f"{x - lo[0] + edge:.2f},{hi[1] - y + edge:.2f}" for x, y in ring[:, :2])
 
     faces = {f.id: f for f in c.building.faces}
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.2f} {h:.2f}" width="{w * 40:.0f}" height="{h * 40:.0f}">']
@@ -141,7 +153,18 @@ def roof_plan(c: Context) -> str:
     for m in c.modules:
         ring = layout.corners(faces[m.face], m, c.module_type)
         out.append(f'<polygon points="{path(ring)}" fill="#0a5156" stroke="#ffffff" stroke-width="{px * 0.3:.3f}"/>')
-    x, y = w - px * 4, px * 3
+    for f in c.building.faces:  # the name of each used face stands outside the roof, beside its lowest edge
+        if any(m.face == f.id for m in c.modules):
+            ring = f.polygon
+            low = ring[:2] if f.is_flat else ring[ring[:, 2] < ring[:, 2].min() + 0.05]
+            at = low[:, :2].mean(0)
+            away = at - ring[:, :2].mean(0)
+            at = at + away / max(float(np.hypot(*away)), 0.01) * px * 4
+            out.append(
+                f'<text x="{at[0] - lo[0] + edge:.2f}" y="{hi[1] - at[1] + edge + px * 1.4:.2f}" font-family="Instrument Sans, sans-serif" '
+                f'font-size="{px * 4:.2f}" font-weight="700" text-anchor="middle" fill="#3b5059">{f.id}</text>'
+            )
+    x, y = w - px * 3, px * 1
     out.append(
         f'<path d="M{x:.2f} {y:.2f}l{px * 1.6:.2f} {px * 5:.2f}l{-px * 1.6:.2f} {-px * 1.2:.2f}l{-px * 1.6:.2f} {px * 1.2:.2f}z" fill="#3b5059"/>'
     )

@@ -2,6 +2,9 @@
 
 CI builds the images `solarplan-api` and `solarplan-web` after all tests passed and stores them as the artifact `images`. The server never builds.
 
+`solarctl seed` deletes all customers and orders and therefore only runs with `DEMO_MODE=true`. The database refuses to delete accepted quotes; to remove one on
+purpose, run `SET LOCAL app.purge = 'on'` in the same transaction first.
+
 1. Create a database and role, copy `deploy/compose.yml` and a filled `.env` (from `deploy/.env.example`, mode 600) into one folder.
 2. `gunzip -c images.tar.gz | docker load`
 3. `docker compose run --rm api solarctl migrate`, then on a demo system `docker compose run --rm api solarctl seed`

@@ -30,6 +30,7 @@ def search(db: Session, query: str) -> list[dict[str, Any]]:
     hit = db.get(GeocodeCache, key)
     if hit and hit.fetched_at > datetime.now(UTC) - CACHE:
         return list(hit.results["items"])
+    db.commit()  # gives the connection back while we wait for the service
     items = [_item(r) for r in _fetch(q)]
     db.merge(GeocodeCache(key=key, results={"items": items}, fetched_at=datetime.now(UTC)))
     db.commit()
@@ -39,7 +40,7 @@ def search(db: Session, query: str) -> list[dict[str, Any]]:
 def _fetch(q: str) -> list[dict[str, Any]]:
     global _last
     s = get_settings()
-    if not _lock.acquire(timeout=6):
+    if not _lock.acquire(timeout=3):
         raise AppError(503, "address_search_busy", "Die Adresssuche ist gerade ausgelastet. Bitte versuchen Sie es gleich noch einmal.")
     try:
         wait = _last + 1.1 - time.monotonic()

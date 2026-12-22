@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 from conftest import demo, filled, signed_in, simulated
 from pypdf import PdfReader
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app.core.db import session_scope
@@ -184,6 +184,17 @@ def test_accepted_rows_are_frozen_in_the_database() -> None:
     ):
         with pytest.raises(IntegrityError), session_scope() as db:
             db.execute(text(sql), {"id": key})
+
+
+def test_contract_is_not_deleted_by_accident() -> None:
+    p, *_ = scheduled()
+    with pytest.raises(IntegrityError, match="frozen row"), session_scope() as db:
+        db.execute(delete(Project).where(Project.id == p["id"]))
+    with session_scope() as db:
+        db.execute(text("SET LOCAL app.purge = 'on'"))
+        db.execute(delete(Project).where(Project.id == p["id"]))
+    with session_scope() as db:
+        assert db.get(Project, p["id"]) is None
 
 
 def test_customer_must_accept_exactly_the_open_quote() -> None:

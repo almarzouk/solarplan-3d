@@ -17,7 +17,9 @@ Company, products, prices and people are invented. The calculations are real and
 - **Three views of one design:** 3D, from above, and a plain list that works with keyboard and screen reader.
 - **Simulation:** ten weather years from PVGIS, near shading for every module, battery, heat pump, electric car, legal feed-in limits, 20-year finances.
 - **Honest results:** average and range, every assumption listed, engine, tariff and price-list versions stored with each result.
-- **Roles:** customer, planner, installer and administration. All rules live in the backend; the browser only sends positions.
+- **From quote to commissioning:** request, planner review in the same designer, PDF quote, binding acceptance, roof measurement, installation date,
+  phone view for the installer, commissioning protocol and the reminder for the Marktstammdatenregister (one month).
+- **Roles:** customer, planner, installer and administration. All rules live in the backend; the browser only sends positions. Installers see their own appointments and never a price.
 
 ## Accuracy gates
 

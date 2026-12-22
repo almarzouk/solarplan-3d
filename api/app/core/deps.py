@@ -77,6 +77,11 @@ def current_user(user: User | None = Depends(optional_user)) -> User:
     return user
 
 
+def may_see(user: User, owner: User) -> bool:
+    """Own records, and for planning and administration those of all customers. Anybody can open the demo accounts, so these see made-up people only."""
+    return user.id == owner.id or (user.role in ("planner", "admin") and (owner.is_seed or not user.is_demo))
+
+
 def require(*roles: str) -> Callable[..., User]:
     def dep(user: User = Depends(current_user)) -> User:
         if user.role not in roles:

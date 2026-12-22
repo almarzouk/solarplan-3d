@@ -170,7 +170,9 @@ def send_quote(db: Session, p: Project, note: str, user: User) -> Quote:
         "assumptions": {k: r["assumptions"][k] for k in ("engine_version", "price_ct", "price_increase", "commissioning", "setback", "weather")},
         "measured": bool(p.measured and p.measured["matches"] and p.measured["roof"] == roof_key(v.payload)),
     }  # fmt: skip
-    pdf = documents.quote_pdf(data, documents.roof_plan(layouts.context(db, DesignPayload.model_validate(v.payload))))
+    c = layouts.context(db, DesignPayload.model_validate(v.payload))
+    layouts.ensure_on_sale(c)
+    pdf = documents.quote_pdf(data, documents.roof_plan(c))
     replace_open(p)
     q = Quote(
         number=number,

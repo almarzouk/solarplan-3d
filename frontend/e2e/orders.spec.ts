@@ -57,6 +57,7 @@ test('from the design to the running system', async ({ browser }) => {
 
   await customer.reload();
   await expect(customer.getByText('Ein Modul weniger wegen des Antennenmasts.')).toBeVisible();
+  await expect(customer.getByRole('heading', { name: 'Ihr Angebot ist da' })).toBeVisible();
   const total = await customer.getByTestId('quote-total').textContent();
   const pdf = await customer.request.get(`/api/v1/projects/${id}/quotes/1/pdf`);
   expect(pdf.headers()['content-type']).toBe('application/pdf');

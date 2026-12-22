@@ -14,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.deps import may_see
 from app.core.errors import AppError
 from app.models import CatalogItem, Design, DesignVersion, MeterUpload, PriceList, Simulation, SimulationCache, TariffVersion, User
 from app.schemas import DesignPayload
@@ -60,12 +61,17 @@ def cache_key(input_hash: str, tariff: TariffVersion, prices: PriceList, module:
     return content_hash([input_hash, *versions, s.weather_source, s.weather_first_year, s.weather_last_year])
 
 
+def _may_see(db: Session, user: User, owner_id: uuid.UUID) -> bool:
+    owner = db.get(User, owner_id)
+    return owner is not None and may_see(user, owner)
+
+
 def readable_meter(db: Session, meter_id: uuid.UUID, user: User | None) -> MeterUpload:
     """An upload without an account is found by its random id; one of an account only by its owner and staff."""
     m = db.get(MeterUpload, meter_id)
     allowed = m is not None and m.expires_at > datetime.now(UTC)
     if m is not None and m.owner_id is not None:
-        allowed = allowed and user is not None and (user.id == m.owner_id or user.role in ("planner", "admin"))
+        allowed = allowed and user is not None and _may_see(db, user, m.owner_id)
     if m is None or not allowed:
         raise AppError(422, "meter_gone", "Der Lastgang ist nicht mehr gespeichert. Bitte laden Sie ihn noch einmal hoch.")
     return m
@@ -74,6 +80,7 @@ def readable_meter(db: Session, meter_id: uuid.UUID, user: User | None) -> Meter
 def enqueue(db: Session, p: DesignPayload, user: User | None) -> Simulation:
     """Validate the layout, answer from the cache if possible, otherwise put the job in the queue."""
     c = layouts.context(db, p)
+    layouts.ensure_on_sale(c)
     kwp = layouts.ensure_valid(c)
     tariff = tariffs.find(db, p.commissioning)
     tariffs.apply(tariff, kwp, p.controllable)
@@ -271,5 +278,5 @@ def for_reader(db: Session, sim_id: uuid.UUID, user: User | None) -> Simulation 
     sim = db.scalar(select(Simulation).where(Simulation.id == sim_id))
     if sim is None or sim.owner_id is None:
         return sim
-    allowed = user is not None and (user.id == sim.owner_id or user.role in ("planner", "admin"))
+    allowed = user is not None and _may_see(db, user, sim.owner_id)
     return sim if allowed else None

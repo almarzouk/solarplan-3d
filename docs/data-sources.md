@@ -10,6 +10,8 @@
 | [LoD2 building models and aerial images Baden-Württemberg](https://opengeodata.lgl-bw.de/), Heidelberg | The same | LGL-BW (2026) [Datenlizenz Deutschland - Namensnennung - Version 2.0](https://www.govdata.de/dl-de/by-2-0), www.lgl-bw.de, adapted |
 | [Nominatim](https://operations.osmfoundation.org/policies/nominatim/), OpenStreetMap | Address search: only after a click, from the server, cached, at most one request per second | © OpenStreetMap contributors, ODbL |
 
+The font in the PDFs is [Instrument Sans](https://github.com/Instrument/instrument-sans) under the SIL Open Font License (`api/app/assets/fonts/OFL.txt`).
+
 The building extract is not part of this repository. `api/tests/fixtures/lod2_bonn.gml` holds five buildings from the NRW data for the tests.
 
 ## Deliberately not used

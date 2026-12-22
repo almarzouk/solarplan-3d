@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import audit
@@ -14,8 +14,21 @@ from app.core.db import get_db
 from app.core.deps import ADMIN, STAFF
 from app.core.errors import AppError, conflict, not_found
 from app.core.security import hash_password
-from app.models import AuditLog, CatalogItem, Design, DesignVersion, PriceList, Project, SetbackRule, Simulation, TariffVersion, User
+from app.models import (
+    AuditLog,
+    CatalogItem,
+    Design,
+    DesignVersion,
+    PriceList,
+    Project,
+    SetbackRule,
+    Simulation,
+    TariffVersion,
+    User,
+    UserSession,
+)
 from app.modules.projects import due_soon
+from app.schemas import Line, Text
 from app.services import projects, tariffs
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -25,19 +38,19 @@ class SetbackIn(BaseModel):
     edge_m: float = Field(ge=0, le=3)
     obstacle_m: float = Field(ge=0, le=3)
     party_wall_m: float = Field(ge=0, le=5)
-    source: str = Field(default="", max_length=500)
+    source: Line = Field(default="", max_length=500)
     confirmed: bool = False
 
 
 class TariffIn(BaseModel):
     code: str = Field(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9.\-]+$")
-    name: str = Field(min_length=3, max_length=160)
+    name: Line = Field(min_length=3, max_length=160)
     valid_from: date
     valid_to: date
     status: Literal["in_force", "pending_approval", "unverified"]
     rules: dict[str, Any]
     source_url: str = Field(min_length=8, max_length=300, pattern=r"^https://")
-    note: str = Field(default="", max_length=2000)
+    note: Text = Field(default="", max_length=2000)
 
     @field_validator("rules")
     @classmethod
@@ -70,7 +83,7 @@ class PriceListIn(BaseModel):
 
 class UserIn(BaseModel):
     email: EmailStr
-    name: str = Field(min_length=2, max_length=120)
+    name: Line = Field(min_length=2, max_length=120)
     role: Literal["planner", "installer", "admin"]
     password: str = Field(min_length=12, max_length=200)
 
@@ -204,16 +217,18 @@ def users(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     stmt = select(User)
+    if user.is_demo:
+        stmt = stmt.where(User.is_seed)
     if role:
         stmt = stmt.where(User.role == role)
     if q:
         like = f"%{q.replace('%', '').replace('_', '')}%"
-        stmt = stmt.where(or_(User.name.ilike(like), User.email.ilike(like)))
+        stmt = stmt.where(User.name.ilike(like) if user.is_demo else or_(User.name.ilike(like), User.email.ilike(like)))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(stmt.order_by(User.name).limit(25).offset((page - 1) * 25))
     return {
         "items": [
-            {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "is_active": u.is_active, "is_demo": u.is_demo, "created_at": u.created_at}
+            {"id": u.id, "name": u.name, "email": u.email if not (user.is_demo and u.password_hash) else "", "role": u.role, "is_active": u.is_active, "is_demo": u.is_demo, "created_at": u.created_at}
             for u in rows
         ],
         "total": total, "page": page, "pages": max(1, -(-total // 25)),
@@ -240,6 +255,8 @@ def set_user_active(user_id: uuid.UUID, body: ActiveIn, user: User = Depends(ADM
     if u.id == user.id:
         raise conflict("own_account", "Das eigene Konto lässt sich nicht sperren.")
     u.is_active = body.is_active
+    if not u.is_active:
+        db.execute(delete(UserSession).where(UserSession.user_id == u.id))
     audit(db, user, "set_active", "user", u.id, active=body.is_active)
     db.commit()
     return {"id": u.id, "is_active": u.is_active}
@@ -247,7 +264,8 @@ def set_user_active(user_id: uuid.UUID, body: ActiveIn, user: User = Depends(ADM
 
 @router.get("/audit")
 def audit_log(user: User = Depends(ADMIN), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    rows = db.execute(
-        select(AuditLog, User.name).outerjoin(User, AuditLog.user_id == User.id).order_by(AuditLog.created_at.desc()).limit(100)
-    )
+    stmt = select(AuditLog, User.name).outerjoin(User, AuditLog.user_id == User.id)
+    if user.is_demo:
+        stmt = stmt.where(User.is_seed)
+    rows = db.execute(stmt.order_by(AuditLog.created_at.desc()).limit(100))
     return [{"id": a.id, "at": a.created_at, "user": n, "action": a.action, "entity": a.entity, "entity_id": a.entity_id} for a, n in rows]

@@ -21,7 +21,7 @@ INSTALLER = require("installer")
 
 def mine(db: Session, project_id: uuid.UUID, user: User) -> Project:
     p = db.scalar(select(Project).where(Project.id == project_id, Project.installer_id == user.id))
-    if p is None:
+    if p is None or (user.is_demo and not p.customer.is_seed):
         raise not_found("Termin")
     return p
 
@@ -38,6 +38,8 @@ def job_out(p: Project) -> dict[str, Any]:
 @router.get("")
 def index(user: User = Depends(INSTALLER), db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     stmt = select(Project).where(Project.installer_id == user.id).options(selectinload(Project.customer), selectinload(Project.quotes))
+    if user.is_demo:
+        stmt = stmt.where(Project.customer.has(User.is_seed))
     return [job_out(p) for p in db.scalars(stmt.order_by(Project.starts_on.desc()).limit(100))]
 
 

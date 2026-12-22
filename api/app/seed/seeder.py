@@ -172,7 +172,7 @@ def add_people(db: Session) -> dict[str, list[User]]:
     out: dict[str, list[User]] = {"customer": [], "planner": [], "installer": [], "admin": []}
 
     def add(email: str, name: str, role: str, **kw: Any) -> User:
-        u = User(email=email, name=name, role=role, **kw)
+        u = User(email=email, name=name, role=role, is_seed=True, **kw)
         db.add(u)
         out[role].append(u)
         return u

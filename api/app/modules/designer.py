@@ -1,5 +1,6 @@
 """Stateless helpers of the 3D designer. They compute geometry and layouts and store nothing."""
 
+import threading
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -21,6 +22,7 @@ from . import sites
 
 router = APIRouter(prefix="/designer", tags=["designer"], dependencies=[Depends(optional_user)])
 compute = Depends(limit("designer", lambda: 240))
+_fills = threading.BoundedSemaphore(2)  # the only heavy step here; more at once would hold up everybody
 
 
 @router.get("/config")
@@ -84,7 +86,7 @@ def check(body: DesignPayload, db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
-@router.post("/fill", dependencies=[compute])
+@router.post("/fill", dependencies=[Depends(limit("fill", lambda: 60))])
 def fill_area(body: FillIn, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Fill one area. Modules of the same area are replaced, all others stay and are kept clear of."""
     p, a = body.design, body.area
@@ -108,10 +110,16 @@ def fill_area(body: FillIn, db: Session = Depends(get_db)) -> dict[str, Any]:
         mode=a.mode, orientation=a.orientation, tilt=a.tilt, row_gap=a.row_gap, align=a.align, max_modules=None,
         prefix=f"{a.id}-", latitude=p.location.lat, keep=others,
     )  # fmt: skip
+    layouts.ensure_size(face.area)
+    db.commit()  # gives the connection back while we calculate
+    if not _fills.acquire(timeout=5):
+        raise AppError(503, "busy", "Der Server ist gerade ausgelastet. Bitte versuchen Sie es gleich noch einmal.")
     try:
         mods = fill(c.building, face, Polygon(a.polygon) if a.polygon else None, c.obstacles, c.module_type, c.rules, req)
     except GeometryError as e:
         raise layouts.geometry_error(e) from e
+    finally:
+        _fills.release()
     if a.mode == "eastwest":
         wanted -= wanted % 2  # always whole pairs
     return {

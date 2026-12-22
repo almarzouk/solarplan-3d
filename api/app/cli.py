@@ -18,8 +18,11 @@ def main() -> None:
         cfg.set_main_option("script_location", str(root / "migrations"))
         command.upgrade(cfg, "head")
     elif cmd == "seed":
+        from app.core.config import get_settings
         from app.seed.seeder import reset
 
+        if not get_settings().demo_mode:
+            sys.exit("seed deletes all customers and orders; it only runs with DEMO_MODE=true")
         reset()
     elif cmd == "worker":
         from app.worker import main as run

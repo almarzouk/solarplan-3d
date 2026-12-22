@@ -43,7 +43,7 @@ export function CustomerOrders() {
               <span className="block text-sm text-muted">{o.address}</span>
             </span>
             <span className="text-sm text-muted">{next(o)}</span>
-            {o.total !== null && <span className="tabular font-semibold">{eur(o.total, locale)}</span>}
+            {o.total !== null && <span className="tabular font-semibold">{eur(o.total, locale)} <span className="text-sm font-normal text-muted">{t('brutto', 'incl. VAT')}</span></span>}
             <Badge tone={statusTone(o.status)}>{statusText(o.status, t)}</Badge>
           </Link>
         </li>

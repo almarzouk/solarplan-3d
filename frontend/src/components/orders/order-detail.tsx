@@ -119,6 +119,16 @@ function CustomerStep({ o, act, busy, demo }: Props) {
         </p>
       </Panel>
     );
+  if (o.status === 'quoted')
+    return o.quotes.at(-1)?.status === 'expired' ? (
+      <Panel title={t('Das Angebot ist abgelaufen', 'The quote has expired')}>
+        <p>{t('Wir erstellen Ihnen gern ein neues. Ihre Planerin oder Ihr Planer meldet sich bei Ihnen.', 'We are happy to prepare a new one. Your planner will get in touch.')}</p>
+      </Panel>
+    ) : (
+      <Panel title={t('Ihr Angebot ist da', 'Your quote is here')}>
+        <p>{t('Lesen Sie das Angebot in Ruhe. Bis zum Ende der Frist können Sie es hier annehmen oder ablehnen.', 'Take your time to read the quote. You can accept or decline it here until it expires.')}</p>
+      </Panel>
+    );
   if (o.status === 'accepted')
     return (
       <Panel title={t('Danke für Ihren Auftrag', 'Thank you for your order')}>

@@ -56,7 +56,7 @@ export function DesignList({ base, staff }: { base: string; staff?: boolean }) {
                 <td className={`${td} tabular whitespace-nowrap`}>{d.kwp !== null && `${num(d.kwp, locale, 1)} kWp`}</td>
                 <td className={`${td} tabular whitespace-nowrap`}>{d.pv_kwh !== null && `${num(d.pv_kwh, locale)} kWh`}</td>
                 <td className={`${td} tabular`}>{d.autarky !== null && pct(d.autarky, locale)}</td>
-                <td className={`${td} tabular whitespace-nowrap`}>{d.total !== null && eur(d.total, locale)}</td>
+                <td className={`${td} tabular whitespace-nowrap`}>{d.total !== null && eur(d.total, locale)}{d.total !== null && d.segment === 'business' && <span className="block text-sm text-muted">{t('netto', 'excl. VAT')}</span>}</td>
                 <td className={`${td} whitespace-nowrap`}>{date(d.updated_at, locale)}</td>
               </tr>
             ))}

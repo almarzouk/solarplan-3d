@@ -10,7 +10,8 @@ from sqlalchemy import delete, select
 
 from app.core.db import session_scope
 from app.models import GeocodeCache, OfficialBuilding
-from app.services import geocoding, lod2
+from app.schemas import DesignPayload
+from app.services import geocoding, layouts, lod2
 
 FIXTURE = Path(__file__).parent / "fixtures" / "lod2_bonn.gml"
 HOUSE = "DENW36AL10009nrJ"
@@ -35,6 +36,13 @@ def official(h: dict, **kw) -> dict:
         location={"lat": h["lat"], "lon": h["lon"], "label": "Bonn", "state": "NW"},
         building={"source": "official", "id": h["id"]} | kw,
     )
+
+
+def test_state_of_a_measured_building_is_not_taken_from_the_browser(house) -> None:
+    p = official(house)
+    p["location"]["state"] = "BY"
+    with session_scope() as db:
+        assert layouts.context(db, DesignPayload.model_validate(p)).setback.state == "NW"
 
 
 def test_true_north_matches_independent_geodesy(house) -> None:

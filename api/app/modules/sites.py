@@ -21,6 +21,7 @@ AERIAL_M = 100.0
 AERIAL_PX = 1024
 _images: OrderedDict[str, bytes] = OrderedDict()
 _lock = threading.Lock()
+_downloads = threading.BoundedSemaphore(4)
 
 
 @router.post("/address-search", dependencies=[Depends(limit("address", lambda: 15))])
@@ -74,7 +75,13 @@ def aerial(building_id: str, db: Session = Depends(get_db)) -> Response:
     with _lock:
         img = _images.get(b.id)
     if img is None:
-        img = _fetch(b)
+        db.commit()  # gives the connection back while the image loads
+        if not _downloads.acquire(timeout=3):
+            raise AppError(503, "aerial_down", "Das Luftbild ist gerade nicht verfügbar.")
+        try:
+            img = _fetch(b)
+        finally:
+            _downloads.release()
         with _lock:
             _images[b.id] = img
             while len(_images) > 40:

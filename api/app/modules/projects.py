@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload, undefer
 
 from app.core.db import get_db
-from app.core.deps import STAFF, current_user, limit, require
+from app.core.deps import STAFF, current_user, limit, may_see, require
 from app.core.errors import forbidden, not_found
 from app.models import DesignVersion, Project, Quote, User
 from app.modules.designs import SaveIn, finished_simulation, owned, private_copy, version_out
@@ -24,7 +24,7 @@ STATES = "requested|review|quoted|accepted|scheduled|commissioned|declined|cance
 def visible(db: Session, project_id: uuid.UUID, user: User) -> Project:
     """Customers see their own orders, planners and admins all. Installers use /jobs. Others get 404."""
     p = db.scalar(select(Project).where(Project.id == project_id))
-    if p is None or not (user.role in ("planner", "admin") or p.customer_id == user.id):
+    if p is None or not may_see(user, p.customer):
         raise not_found("Vorgang")
     return p
 
@@ -77,6 +77,8 @@ def index(
     stmt = select(Project).join(User, Project.customer_id == User.id)
     if user.role == "customer":
         stmt = stmt.where(Project.customer_id == user.id)
+    if user.is_demo:
+        stmt = stmt.where(User.is_seed)
     if q:
         like = f"%{q.replace('%', '').replace('_', '')}%"
         stmt = stmt.where(or_(User.name.ilike(like), Project.town.ilike(like), Project.street.ilike(like)))

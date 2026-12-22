@@ -16,6 +16,11 @@ Angle = Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)]
 Point = tuple[Coord, Coord]
 Code = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_.\-]+$")]
 
+# Text people type. No control characters and no invisible marks that reverse the reading direction; only `Text` may have line breaks.
+_BAD = r"\x{2028}\x{2029}\x{202a}-\x{202e}\x{2066}-\x{2069}\x{7f}-\x{9f}"
+Line = Annotated[str, StringConstraints(strip_whitespace=True, pattern=rf"^[^\x00-\x1f{_BAD}]*$")]
+Text = Annotated[str, StringConstraints(strip_whitespace=True, pattern=rf"^[^\x00-\x08\x0b\x0c\x0e-\x1f{_BAD}]*$")]
+
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -24,7 +29,7 @@ class Strict(BaseModel):
 class Location(Strict):
     lat: float = Field(ge=47.2, le=55.1)
     lon: float = Field(ge=5.8, le=15.1)
-    label: str = Field(default="", max_length=200)
+    label: Line = Field(default="", max_length=200)
     state: str = Field(default="", pattern=r"^([A-Z]{2})?$")
 
 
@@ -189,17 +194,14 @@ class FillIn(Strict):
     target_kwh: float | None = Field(default=None, gt=0, le=2_000_000)
 
 
-Text = Annotated[str, StringConstraints(strip_whitespace=True)]
-
-
 class RequestIn(Strict):
     """Quote request for a saved design."""
 
     design_id: UUID
-    phone: Text = Field(min_length=5, max_length=40, pattern=r"^[0-9 +()/\-]+$")
-    street: Text = Field(min_length=3, max_length=120)
+    phone: str = Field(min_length=5, max_length=40, pattern=r"^[0-9 +()/\-]+$")
+    street: Line = Field(min_length=3, max_length=120)
     postcode: str = Field(pattern=r"^[0-9]{5}$")
-    town: Text = Field(min_length=2, max_length=80)
+    town: Line = Field(min_length=2, max_length=80)
     message: Text = Field(default="", max_length=1000)
     consent: Literal[True]
 
@@ -231,7 +233,7 @@ class ScheduleIn(Strict):
 
 
 class StringIn(Strict):
-    name: Text = Field(min_length=1, max_length=20)
+    name: Line = Field(min_length=1, max_length=20)
     modules: int = Field(ge=1, le=MAX_MODULES)
     voc: float = Field(ge=10, le=1500)
     isc: float = Field(ge=0.05, le=60)
@@ -248,11 +250,11 @@ class ProtocolIn(Strict):
     labels: Literal[True]
     grid_code: Literal[True]
     instructed: Literal[True]
-    inverter_serial: Text = Field(min_length=3, max_length=40)
-    meter_number: Text = Field(min_length=3, max_length=40)
+    inverter_serial: Line = Field(min_length=3, max_length=40)
+    meter_number: Line = Field(min_length=3, max_length=40)
     meter_reading: float = Field(ge=0, le=10_000_000)
     remarks: Text = Field(default="", max_length=1000)
-    signed_by: Text = Field(min_length=2, max_length=120)
+    signed_by: Line = Field(min_length=2, max_length=120)
 
 
 class RegistrationIn(Strict):
@@ -260,7 +262,7 @@ class RegistrationIn(Strict):
 
 
 class AddressIn(Strict):
-    query: str = Field(min_length=4, max_length=120)
+    query: Line = Field(min_length=4, max_length=120)
 
 
 class PlaceIn(Strict):

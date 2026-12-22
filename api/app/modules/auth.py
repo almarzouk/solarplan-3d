@@ -14,6 +14,7 @@ from app.core.deps import current_user, limit, optional_user
 from app.core.errors import AppError, conflict, not_found
 from app.core.security import SESSION_COOKIE, SESSION_TTL, hash_password, new_token, sha256, verify_password
 from app.models import User, UserSession
+from app.schemas import Line
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 login_limit = limit("login", lambda: get_settings().login_rate_per_minute)
@@ -38,7 +39,7 @@ class LoginIn(BaseModel):
 
 class RegisterIn(BaseModel):
     email: EmailStr
-    name: str = Field(min_length=2, max_length=120)
+    name: Line = Field(min_length=2, max_length=120)
     password: str = Field(min_length=10, max_length=200)
     phone: str = Field(default="", max_length=40, pattern=r"^[0-9 +()/\-]*$")
 
