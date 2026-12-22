@@ -18,12 +18,12 @@
 == Preis
 #table(columns: (1fr, auto), stroke: none, inset: (x: 0pt, y: 5pt), align: (left, right),
   table.header([*Leistung*], [*Betrag in €*]),
-  table.hline(stroke: 0.7pt + petrol),
+  table.hline(stroke: 0.7pt + ink),
   ..data.lines.flatten(),
   table.hline(stroke: 0.5pt + line-color),
   [Summe netto], data.net,
   [Umsatzsteuer #data.vat_rate %], data.vat,
-  table.hline(stroke: 0.7pt + petrol),
+  table.hline(stroke: 0.7pt + ink),
   text(12pt, weight: "bold")[Gesamtpreis], text(12pt, weight: "bold", data.total + " €"),
 )
 #text(9pt, fill: muted, data.vat_note)
@@ -31,7 +31,7 @@
 == Was die Anlage voraussichtlich leistet
 #table(columns: (1fr, auto, auto), stroke: none, inset: (x: 0pt, y: 4pt), column-gutter: 8mm, align: (left, right, right),
   table.header([], [*Durchschnitt*], [*Spanne*]),
-  table.hline(stroke: 0.7pt + petrol),
+  table.hline(stroke: 0.7pt + ink),
   ..data.figures.flatten(),
 )
 

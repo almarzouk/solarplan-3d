@@ -13,7 +13,7 @@
 == Messung der Strings
 #table(columns: (1fr, auto, auto, auto, auto, auto), stroke: none, inset: (x: 4pt, y: 5pt), align: (left, right, right, right, right, left),
   table.header([*String*], [*Module*], [*Leerlauf V*], [*Kurzschluss A*], [*Isolation MOhm*], [*Polung*]),
-  table.hline(stroke: 0.7pt + petrol),
+  table.hline(stroke: 0.7pt + ink),
   ..data.strings.flatten(),
 )
 
