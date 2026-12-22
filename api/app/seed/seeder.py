@@ -1,0 +1,311 @@
+"""Rebuild all demo data: reference tables, 120 synthetic people and 64 calculated designs.
+
+Weather and the result cache survive, so only the first run has to simulate; the nightly reset takes seconds.
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from solarengine.geometry import box_corners
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.db import session_scope
+from app.core.security import hash_password
+from app.models import CatalogItem, Design, PriceList, SetbackRule, Simulation, TariffVersion, User
+from app.modules.designer import fill_area
+from app.schemas import AreaIn, DesignPayload, FillIn
+from app.services import simulations
+
+from . import reference
+
+log = logging.getLogger("seed")
+KEEP = {"weather_datasets", "simulation_cache", "alembic_version"}
+
+FIRST = [
+    "Anna",
+    "Lukas",
+    "Mia",
+    "Jonas",
+    "Lea",
+    "Paul",
+    "Emma",
+    "Felix",
+    "Laura",
+    "Maximilian",
+    "Sophie",
+    "Leon",
+    "Marie",
+    "Tim",
+    "Julia",
+    "Niklas",
+    "Katharina",
+    "Jan",
+    "Sarah",
+    "Moritz",
+    "Lisa",
+    "Fabian",
+    "Hannah",
+    "David",
+    "Clara",
+    "Simon",
+    "Eva",
+    "Tobias",
+    "Nina",
+    "Philipp",
+    "Ayşe",
+    "Mehmet",
+    "Olga",
+    "Piotr",
+    "Elif",
+    "Marco",
+    "Ines",
+    "Karim",
+    "Helga",
+    "Werner",
+]
+LAST = [
+    "Albers",
+    "Brandt",
+    "Claasen",
+    "Dietz",
+    "Ehlers",
+    "Falk",
+    "Gerlach",
+    "Hartwig",
+    "Ihde",
+    "Jansen",
+    "Kessler",
+    "Lohmann",
+    "Mertens",
+    "Nolte",
+    "Oswald",
+    "Petersen",
+    "Quandt",
+    "Reimers",
+    "Seidel",
+    "Thoma",
+    "Ullmann",
+    "Vogel",
+    "Wendt",
+    "Yilmaz",
+    "Zander",
+    "Berger",
+    "Cremer",
+    "Dorn",
+    "Engel",
+    "Fuhrmann",
+    "Grothe",
+    "Heinen",
+    "Kowalski",
+    "Lindner",
+    "Moser",
+    "Neuhaus",
+    "Rossi",
+    "Sommer",
+    "Tietz",
+    "Weiland",
+]
+STREETS = ["Musterweg", "Beispielstraße", "Probeallee", "Sonnenhang", "Lindenprobe", "Modellgasse", "Testplatz", "Am", "Mustergarten"]
+# lat, lon, postcode and town, state
+PLACES = [
+    (50.74, 7.10, "53111 Bonn", "NW"), (49.40, 8.68, "69115 Heidelberg", "BW"), (53.56, 10.00, "20095 Hamburg", "HH"), (52.52, 13.40, "10178 Berlin", "BE"),
+    (48.14, 11.58, "80331 München", "BY"), (51.96, 7.62, "48143 Münster", "NW"), (50.12, 8.68, "60311 Frankfurt am Main", "HE"), (51.34, 12.38, "04109 Leipzig", "SN"),
+]  # fmt: skip
+BUSINESSES = [
+    "Tischlerei", "Bäckerei", "Metallbau", "Autohaus", "Logistikhalle", "Arztzentrum", "Druckerei", "Gärtnerei",
+    "Getränkemarkt", "Kfz-Werkstatt", "Hofladen", "Lagerhaus", "Bürohaus", "Molkerei", "Schreinerei", "Zeltverleih",
+]  # fmt: skip
+
+
+def reset() -> None:
+    with session_scope() as db:
+        tables = [t for t in db.scalars(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")) if t not in KEEP]
+        db.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " CASCADE"))
+        add_reference(db)
+        people = add_people(db)
+        db.commit()
+        add_designs(db, people)
+
+
+def add_reference(db: Session) -> None:
+    for i, (code, name, data) in enumerate(reference.MODULES):
+        db.add(CatalogItem(code=code, kind="module", name=name, data=data, sort=i))
+    for i, kw in enumerate(reference.INVERTER_KW):
+        db.add(CatalogItem(code=f"WR-{kw}", kind="inverter", name=f"Hybrid-Wechselrichter {kw} kW", data={"ac_kw": kw}, sort=i))
+    for i, kwh in enumerate((5, 7.5, 10, 12.5, 15, 20, 30, 50, 75, 100)):
+        db.add(
+            CatalogItem(
+                code=f"BAT-{str(kwh).replace('.', '_')}",
+                kind="battery",
+                name=f"LFP-Speicher {str(kwh).replace('.', ',')} kWh",
+                data={"capacity_kwh": kwh},
+                sort=i,
+            )
+        )
+    db.add(PriceList(code="PL-2026-12", valid_from=datetime(2026, 12, 1, tzinfo=UTC).date(), data=reference.PRICES))
+    db.add_all(TariffVersion(**t) for t in reference.TARIFFS)
+    db.add_all(SetbackRule(**s) for s in reference.SETBACKS)
+
+
+def add_people(db: Session) -> dict[str, list[User]]:
+    s = get_settings()
+    rng = random.Random(7)
+    private = hash_password(s.seed_private_password) if s.seed_private_password else None
+    out: dict[str, list[User]] = {"customer": [], "planner": [], "installer": [], "admin": []}
+
+    def add(email: str, name: str, role: str, **kw: Any) -> User:
+        u = User(email=email, name=name, role=role, **kw)
+        db.add(u)
+        out[role].append(u)
+        return u
+
+    for role, slug, name in (
+        ("customer", "kunde", "Demo Kundin"), ("planner", "planung", "Demo Planer"), ("installer", "montage", "Demo Monteur"), ("admin", "admin", "Demo Admin"),
+    ):  # fmt: skip
+        add(f"demo-{slug}@mertenhof-solar.example", name, role, is_demo=True)
+    for role, slug, name in (
+        ("customer", "kunde", "Petra Privatkundin"), ("customer", "kunde2", "Konrad Zweitkunde"), ("planner", "planung", "Pia Planerin"),
+        ("installer", "montage", "Milan Monteur"), ("admin", "admin", "Alex Verwaltung"),
+    ):  # fmt: skip
+        add(f"{slug}@mertenhof-solar.example", name, role, password_hash=private)
+    seen: set[str] = set()
+    while len(seen) < 111:
+        first, last = rng.choice(FIRST), rng.choice(LAST)
+        email = f"{first}.{last}@kunden.example".lower().replace("ş", "s")
+        if email in seen:
+            continue
+        seen.add(email)
+        n = len(seen)
+        role = "planner" if n <= 5 else "installer" if n <= 13 else "customer"
+        if role != "customer":
+            email = email.replace("@kunden", "@mertenhof-solar")
+        add(email, f"{first} {last}", role, phone=f"0151 000{rng.randint(1000, 9999)}")
+    db.flush()
+    return out
+
+
+def home(rng: random.Random, i: int) -> dict[str, Any]:
+    lat, lon, town, state = PLACES[i % len(PLACES)]
+    azimuth = rng.choice([180, 180, 165, 195, 150, 210, 135, 225, 90, 270])
+    roof = rng.choice(["gable"] * 5 + ["hip"] * 2 + ["mono", "flat"])
+    length, width = rng.uniform(9, 13.5), rng.uniform(8, 10.5)
+    pitch = {"gable": rng.choice([30, 35, 38, 42, 45]), "hip": rng.choice([25, 30, 35]), "mono": rng.choice([8, 12, 15]), "flat": 0}[roof]
+    demand: dict[str, Any] = {"kind": "household", "annual_kwh": rng.choice([2800, 3500, 4000, 4500, 5200, 6000])}
+    if rng.random() < 0.35:
+        demand["heat_pump"] = {"heat_kwh": rng.choice([9000, 12000, 15000]), "seasonal_cop": rng.choice([3.2, 3.5, 3.9])}
+    if rng.random() < 0.4:
+        demand["car"] = {"km_per_year": rng.choice([8000, 12000, 15000]), "solar_led": True, "home_by_day": rng.random() < 0.5}
+    trees = (
+        [
+            {
+                "id": "T1",
+                "x": rng.uniform(-9, 9),
+                "y": -width / 2 - rng.uniform(5, 9),
+                "height": rng.uniform(6, 11),
+                "radius": rng.uniform(1.6, 3),
+            }
+        ]
+        if rng.random() < 0.5
+        else []
+    )
+    boxes = (
+        [{"id": "N1", "x": length + rng.uniform(4, 8), "y": rng.uniform(-5, 5), "w": 10, "d": 9, "height": rng.uniform(6, 10), "rot": 0}]
+        if rng.random() < 0.6
+        else []
+    )
+    return {
+        "segment": "home",
+        "location": {"lat": lat, "lon": lon, "label": f"{rng.choice(STREETS)} {rng.randint(1, 90)}, {town}", "state": state},
+        "building": {"source": "manual", "footprint": box_corners(0, 0, length, width, 180 - azimuth).round(2).tolist(), "roof": roof, "eave_height": round(rng.uniform(4.2, 6.5), 1), "pitch": pitch, "azimuth": azimuth},
+        "trees": trees, "boxes": boxes, "demand": demand, "module_type": rng.choice(["SP-450", "SP-450", "SP-440B"]),
+        "battery_kwh": rng.choice([0, 5, 7.5, 10, 10, 12.5, 15]), "price_ct": rng.choice([31, 33, 34.5, 36]),
+    }  # fmt: skip
+
+
+def business(rng: random.Random, i: int) -> dict[str, Any]:
+    lat, lon, town, state = PLACES[(i * 3) % len(PLACES)]
+    azimuth = rng.choice([180, 170, 200, 150, 215])
+    roof = rng.choice(["flat", "flat", "flat", "gable", "mono"])
+    length, width = rng.uniform(24, 46), rng.uniform(14, 26)
+    return {
+        "segment": "business",
+        "location": {"lat": lat, "lon": lon, "label": f"Gewerbepark {rng.randint(1, 40)}, {town}", "state": state},
+        "building": {"source": "manual", "footprint": box_corners(0, 0, length, width, 180 - azimuth).round(2).tolist(), "roof": roof, "eave_height": round(rng.uniform(5, 9), 1), "pitch": {"flat": 0, "gable": 15, "mono": 7}[roof], "azimuth": azimuth},
+        "demand": {"kind": "business", "annual_kwh": rng.choice([25000, 40000, 65000, 90000, 140000]), "hours": {"weekdays": [0, 1, 2, 3, 4, 5] if rng.random() < 0.4 else [0, 1, 2, 3, 4], "start": rng.choice([6, 7, 8]), "end": rng.choice([16, 17, 18, 20]), "base_share": rng.choice([0.15, 0.25, 0.4])}},
+        "module_type": "SP-450", "battery_kwh": rng.choice([0, 0, 30, 50, 75]), "price_ct": rng.choice([21, 23, 25]),
+    }  # fmt: skip
+
+
+def with_modules(db: Session, raw: dict[str, Any], rng: random.Random, share: float) -> DesignPayload | None:
+    """Fill the best roof faces the way a visitor would, through the same code as the designer."""
+    p = DesignPayload.model_validate(raw | {"modules": []})
+    from app.services import layouts
+
+    b, _ = layouts.make_building(db, p.building)
+    faces = sorted(b.faces, key=lambda f: abs(f.azimuth - 180))
+    faces = [f for f in faces if f.is_flat or abs(f.azimuth - 180) <= 100][:2]
+    for k, f in enumerate(faces):
+        mode = rng.choice(["south", "eastwest"]) if f.is_flat else "flush"
+        area = AreaIn(id=f"A{k + 1}", face=f.id, mode=mode)
+        got = fill_area(FillIn(design=p, area=area), db)["modules"]
+        keep = max(4, int(len(got) * share))
+        got = got[: keep - keep % 2 if mode == "eastwest" else keep]
+        raw = raw | {"areas": [*raw.get("areas", []), area.model_dump(mode="json")], "modules": [*raw.get("modules", []), *got]}
+        p = DesignPayload.model_validate(raw)
+        if p.segment == "home" and len(p.modules) >= 26:
+            break
+    if p.segment == "home":
+        p.modules = p.modules[:38]
+    return p if p.modules else None
+
+
+def add_designs(db: Session, people: dict[str, list[User]]) -> None:
+    rng = random.Random(2026)
+    customers = people["customer"]
+    # The demo customer and the first private customer get several designs, everybody else at most one.
+    owners = [customers[0]] * 4 + [customers[1]] * 2 + [customers[2]] + customers[3:]
+    now = datetime.now(UTC)
+    count = 0
+    for i in range(80):
+        if count >= 64:
+            break
+        is_business = i % 4 == 3
+        raw = business(rng, i) if is_business else home(rng, i)
+        p = with_modules(db, raw, rng, rng.uniform(0.7, 1.0))
+        if p is None:
+            continue
+        owner = owners[count]
+        sim = simulations.enqueue(db, p, owner)
+        if sim.status == "queued":
+            sim.status = "running"  # keep the worker away; the seeder calculates it here
+            sim.started_at = datetime.now(UTC)
+            db.commit()
+            simulations.execute(db, sim.id)
+            db.refresh(sim)
+            log.info("seed design %s calculated: %s", count + 1, sim.status)
+        if sim.status != "done":
+            raise RuntimeError(f"seed simulation failed: {sim.error}")
+        name = (
+            f"{rng.choice(BUSINESSES)} {owner.name.split()[-1]}"
+            if is_business
+            else f"{rng.choice(['Einfamilienhaus', 'Wohnhaus', 'Haus', 'Neubau'])} {owner.name.split()[-1]}"
+        )
+        d = Design(owner_id=owner.id, owner=owner, name=name, segment=p.segment, versions=[])
+        db.add(d)
+        simulations.save_version(db, d, p, sim, owner)
+        d.created_at = d.updated_at = now - timedelta(days=rng.randint(0, 60), hours=rng.randint(0, 20))
+        d.versions[0].created_at = d.created_at
+        db.commit()
+        count += 1
+    log.info("seeded %s designs", count)
+
+
+def check_counts() -> dict[str, int]:
+    with session_scope() as db:
+        return {m.__tablename__: len(db.scalars(select(m.id)).all()) for m in (User, Design, Simulation)}

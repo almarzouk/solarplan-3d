@@ -1,0 +1,161 @@
+"""Database schema. Geometry and results are JSONB: they are always read and written as a whole."""
+
+import uuid
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {dict[str, Any]: JSONB, datetime: DateTime(timezone=True)}
+
+
+class WithId:
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+
+
+class Created:
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class User(WithId, Created, Base):
+    __tablename__ = "users"
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    role: Mapped[str] = mapped_column(String(16))  # customer | planner | installer | admin
+    password_hash: Mapped[str | None] = mapped_column(String(200))
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class UserSession(WithId, Created, Base):
+    __tablename__ = "user_sessions"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime]
+
+
+class AuditLog(WithId, Created, Base):
+    __tablename__ = "audit_logs"
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(60))
+    entity: Mapped[str] = mapped_column(String(40))
+    entity_id: Mapped[str] = mapped_column(String(60))
+    detail: Mapped[dict[str, Any]] = mapped_column(default=dict)
+
+
+class WeatherDataset(WithId, Base):
+    """PVGIS hourly series of one place, compressed. Kept across nightly resets."""
+
+    __tablename__ = "weather_datasets"
+    __table_args__ = (UniqueConstraint("lat_key", "lon_key", "source"),)
+    lat_key: Mapped[int]  # 1/50 degree
+    lon_key: Mapped[int]
+    source: Mapped[str] = mapped_column(String(40))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    fetched_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CatalogItem(WithId, Base):
+    __tablename__ = "catalog_items"
+    code: Mapped[str] = mapped_column(String(40), unique=True)
+    kind: Mapped[str] = mapped_column(String(16))  # module | inverter | battery
+    name: Mapped[str] = mapped_column(String(120))
+    data: Mapped[dict[str, Any]]
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PriceList(WithId, Created, Base):
+    __tablename__ = "price_lists"
+    code: Mapped[str] = mapped_column(String(40), unique=True)
+    valid_from: Mapped[date]
+    data: Mapped[dict[str, Any]]
+
+
+class TariffVersion(WithId, Created, Base):
+    """Feed-in rules by commissioning date. A change is a new row; old results keep pointing at theirs."""
+
+    __tablename__ = "tariff_versions"
+    code: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(160))
+    valid_from: Mapped[date]  # commissioning date, inclusive
+    valid_to: Mapped[date]
+    status: Mapped[str] = mapped_column(String(24))  # in_force | pending_approval | unverified
+    rules: Mapped[dict[str, Any]]
+    source_url: Mapped[str] = mapped_column(String(300))
+    note: Mapped[str] = mapped_column(Text, default="")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class SetbackRule(WithId, Base):
+    __tablename__ = "setback_rules"
+    state: Mapped[str] = mapped_column(String(2), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
+    edge_m: Mapped[float] = mapped_column(Float)
+    obstacle_m: Mapped[float] = mapped_column(Float)
+    party_wall_m: Mapped[float] = mapped_column(Float)
+    source: Mapped[str] = mapped_column(Text, default="")
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Simulation(WithId, Created, Base):
+    """A calculation request, its result, and at the same time the job queue (FOR UPDATE SKIP LOCKED)."""
+
+    __tablename__ = "simulations"
+    __table_args__ = (Index("ix_simulations_queue", "status", "created_at"), Index("ix_simulations_expiry", "expires_at"))
+    status: Mapped[str] = mapped_column(String(12), default="queued")  # queued | running | done | failed
+    input: Mapped[dict[str, Any]]
+    input_hash: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict[str, Any] | None]
+    error: Mapped[str | None] = mapped_column(String(60))
+    engine_version: Mapped[str | None] = mapped_column(String(20))
+    tariff_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tariff_versions.id"))
+    price_list_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("price_lists.id"))
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime | None]  # NULL once it belongs to a saved design
+
+
+class SimulationCache(Base):
+    """Results by content: same design, engine, tariff and prices give the same result. Survives the nightly reset."""
+
+    __tablename__ = "simulation_cache"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    result: Mapped[dict[str, Any]]
+    used_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Design(WithId, Created, Base):
+    __tablename__ = "designs"
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    segment: Mapped[str] = mapped_column(String(12))
+    address: Mapped[str] = mapped_column(String(200), default="")
+    current_version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+    owner: Mapped[User] = relationship()
+    versions: Mapped[list["DesignVersion"]] = relationship(
+        back_populates="design", cascade="all, delete-orphan", order_by="DesignVersion.number"
+    )
+
+
+class DesignVersion(WithId, Created, Base):
+    """Never updated after it is written: a change adds a version."""
+
+    __tablename__ = "design_versions"
+    __table_args__ = (UniqueConstraint("design_id", "number"),)
+    design_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("designs.id", ondelete="CASCADE"))
+    number: Mapped[int]
+    payload: Mapped[dict[str, Any]]
+    simulation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("simulations.id"))
+    author_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    note: Mapped[str] = mapped_column(String(500), default="")
+    design: Mapped[Design] = relationship(back_populates="versions")
+    simulation: Mapped[Simulation] = relationship()
