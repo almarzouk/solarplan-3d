@@ -10,7 +10,7 @@ import { num, pct } from '@/lib/format';
 import { pose, rectangleSize, sunPosition, toXyz } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
 import { dateOf, MODULE_COLOR } from '@/lib/scene';
-import type { Design, ManualBuilding, Module } from '@/lib/types';
+import type { Design, ManualBuilding, Module, Vec3 } from '@/lib/types';
 import type { Inset, Shot } from '../scene/rig';
 import { clock, SunCurve } from '../sun-curve';
 import { LinkButton } from '../ui';
@@ -28,6 +28,13 @@ const faces = new Map(building.faces.map((f) => [f.id, f]));
 const [low, high] = yieldRange(figures.modules);
 const legend = (m: Module) => yieldColor(figures.modules[m.id], low, high);
 const plain = () => MODULE_COLOR['SP-440B'];
+const [length, width] = rectangleSize(shape.footprint)!;
+/** Length, width and eave height of the house in the first step. */
+const MEASURES: { value: number; from: Vec3; to: Vec3; side: Vec3 }[] = [
+  { value: length, from: [-length / 2, -width / 2 - 1.3, 0.06], to: [length / 2, -width / 2 - 1.3, 0.06], side: [0, 1, 0] },
+  { value: width, from: [-length / 2 - 1.3, -width / 2, 0.06], to: [-length / 2 - 1.3, width / 2, 0.06], side: [1, 0, 0] },
+  { value: shape.eave_height, from: [length / 2 + 0.9, -width / 2, 0], to: [length / 2 + 0.9, -width / 2, shape.eave_height], side: [1, 0, 0] },
+];
 
 /** Camera and time of day for the first screen and the four steps. */
 const SHOTS: Shot[] = [
@@ -116,10 +123,7 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
   const sunHour = useGlide(goal.hour, dragged ? 0 : ready && hour === 13.5 && stage === 0 ? 2400 : 900);
   const sun = useMemo(() => ({ day: sunDay, hour: sunHour }), [sunDay, sunHour]);
   const count = Math.round(useGlide(stage === 1 || stage === 2 ? 0 : design.modules.length, stage === 3 ? 1300 : 500));
-  const shown = useMemo<Design>(
-    () => ({ ...design, modules: design.modules.slice(0, count), trees: stage === 1 ? [] : design.trees, roof_obstacles: stage === 1 ? [] : design.roof_obstacles }),
-    [count, stage],
-  );
+  const shown = useMemo<Design>(() => ({ ...design, modules: design.modules.slice(0, count) }), [count]);
 
   const { elevation } = sunPosition(dateOf(sunnyDay.day_of_year, sunHour), design.location.lat, design.location.lon);
   const dark = stage === 0 && elevation < 3;
@@ -127,11 +131,11 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
   useEffect(() => onOver(over), [over, onOver]);
   const kw = sunnyDay.kw[Math.min(95, Math.floor(sunHour * 4))];
   const power = `${num(kw, locale, 1)} kW`;
-  const [length, width] = rectangleSize(shape.footprint)!;
   const m = (v: number) => `${num(v, locale, v % 1 ? 1 : 0)} m`;
   const at = (x: Module) => pose(faces.get(x.face)!, x, moduleSize).centre;
   const tree = design.trees[0];
   const kwh = (x: Module) => `${num(figures.modules[x.id], locale)} kWh`;
+  const picture = t('3D-Modell eines Hauses bei Bonn mit 28 Solarmodulen auf dem Süddach, umgeben von Garten, Bäumen und Rapsfeldern', '3D model of a house near Bonn with 28 solar modules on its south roof, surrounded by a garden, trees and rapeseed fields');
 
   return (
     <section className="relative">
@@ -144,21 +148,18 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
             sun={sun}
             color={stage === 4 ? legend : plain}
             legend={stage === 4}
+            bare={stage === 1}
             zoom={false}
             shot={SHOTS[stage]}
             inset={desktop ? WIDE[stage] : lying ? { ...WIDE[stage], left: 0.5, right: 0 } : tall[stage]}
             glide
             onReady={start}
-            label={t('3D-Modell eines Hauses bei Bonn mit 28 Solarmodulen auf dem Süddach, umgeben von Garten, Bäumen und Rapsfeldern', '3D model of a house near Bonn with 28 solar modules on its south roof, surrounded by a garden, trees and rapeseed fields')}
+            label={picture}
           >
-            {stage === 1 && (
-              <>
-                <Measure from={[-length / 2, -width / 2 - 1.3, 0.06]} to={[length / 2, -width / 2 - 1.3, 0.06]} side={[0, 1, 0]}>{m(length)}</Measure>
-                <Measure from={[-length / 2 - 1.3, -width / 2, 0.06]} to={[-length / 2 - 1.3, width / 2, 0.06]} side={[1, 0, 0]}>{m(width)}</Measure>
-                <Measure from={[length / 2 + 0.9, -width / 2, 0]} to={[length / 2 + 0.9, -width / 2, shape.eave_height]} side={[1, 0, 0]}>{m(shape.eave_height)}</Measure>
-                <Tag at={[-length / 2, -width / 4, building.height - 0.6]}>{shape.pitch}°</Tag>
-              </>
-            )}
+            {MEASURES.map(({ value, ...line }) => (
+              <Measure key={value} {...line} shown={stage === 1}>{m(value)}</Measure>
+            ))}
+            {stage === 1 && <Tag at={[-length / 2, -width / 4, building.height - 0.6]}>{shape.pitch}°</Tag>}
             {stage === 2 && (
               <>
                 <Tag at={[tree.x, tree.y, tree.height - 0.4]}>{desktop ? t(`Baum, ${m(tree.height)} hoch`, `Tree, ${m(tree.height)} tall`) : m(tree.height)}</Tag>

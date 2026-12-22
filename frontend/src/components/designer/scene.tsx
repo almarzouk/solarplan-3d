@@ -48,6 +48,8 @@ interface Props {
   glide?: boolean;
   /** Show module colours as in the legend, with a quiet roof below them. */
   legend?: boolean;
+  /** Only the building: trees and everything on the roof are hidden, but stay loaded. */
+  bare?: boolean;
   onReady?: () => void;
   /** More to draw, in the engine's coordinates. */
   children?: ReactNode;
@@ -83,7 +85,7 @@ export default function Scene({ sun, label, zoom = true, shot, inset, glide, onR
         shadows="percentage"
         dpr={[1, 1.75]}
         camera={{ fov: 30, near: 1, far: 1700 }}
-        gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping }}
+        gl={{ antialias: true, preserveDrawingBuffer: !glide, toneMapping: THREE.NeutralToneMapping }}
         onPointerMissed={() => p.edit && useDesigner.getState().tool === 'select' && useDesigner.getState().set({ selection: null })}
       >
         <Sky azimuth={pos.azimuth} elevation={pos.elevation} reach={reach} detail={detail()} />
@@ -113,7 +115,7 @@ function letScroll(canvas: HTMLElement) {
 
 /** The frame loop only runs on demand; fonts, textures and resizes need one more frame. */
 function Refresh({ page, onReady }: { page: boolean; onReady?: () => void }) {
-  const { invalidate, controls, gl } = useThree();
+  const { invalidate, controls, gl, scene, camera } = useThree();
   const frames = useRef(0);
   useEffect(() => {
     invalidate();
@@ -122,8 +124,10 @@ function Refresh({ page, onReady }: { page: boolean; onReady?: () => void }) {
     if (controls && page) letScroll(gl.domElement);
   }, [controls, page, gl]);
   useFrame(() => {
-    if (++frames.current === 2) onReady?.();
-    else if (frames.current < 2) invalidate();
+    if (++frames.current === 2) {
+      gl.compile(scene, camera); // also what is still hidden, so that nothing has to wait when it appears
+      onReady?.();
+    } else if (frames.current < 2) invalidate();
   });
   return null;
 }
@@ -153,7 +157,7 @@ function turnable(controls: unknown, on: boolean) {
   if (controls) (controls as { enabled: boolean }).enabled = on;
 }
 
-function Content({ design, building, size, color, edit, legend, elevation }: Pick<Props, 'design' | 'building' | 'size' | 'color' | 'edit' | 'legend'> & { elevation: number }) {
+function Content({ design, building, size, color, edit, legend, bare, elevation }: Pick<Props, 'design' | 'building' | 'size' | 'color' | 'edit' | 'legend' | 'bare'> & { elevation: number }) {
   const faces = useMemo(() => new Map(building.faces.map((f) => [f.id, f])), [building.faces]);
   const selection = useDesigner((s) => (edit ? s.selection : null));
   const draft = useDesigner((s) => (edit ? s.draft : null));
@@ -265,13 +269,15 @@ function Content({ design, building, size, color, edit, legend, elevation }: Pic
       <House building={building} party={party} style={style} elevation={elevation} finish={legend ? QUIET : undefined} selectedFace={selectedFace} onFace={onFace} />
       {official ? <Neighbours building={building} /> : <Garden building={building} party={party} boxes={design.boxes} style={style} />}
       <Modules faces={faces} modules={design.modules} size={size} colors={colors} onPointerDown={edit && onModule} solid={!!edit && tool === 'select'} legend={legend} />
-      {design.roof_obstacles.map((o) => {
-        const face = faces.get(o.face);
-        return face && <RoofObstacleMesh key={o.id} face={face} o={o} selected={selection?.type === 'roof_obstacle' && selection.id === o.id} onPointerDown={edit && onItem('roof_obstacle', o, face)} />;
-      })}
-      {design.trees.map((x) => (
-        <TreeMesh key={x.id} tree={x} selected={selection?.type === 'tree' && selection.id === x.id} onPointerDown={edit && onItem('tree', x, null)} />
-      ))}
+      <group visible={!bare}>
+        {design.roof_obstacles.map((o) => {
+          const face = faces.get(o.face);
+          return face && <RoofObstacleMesh key={o.id} face={face} o={o} selected={selection?.type === 'roof_obstacle' && selection.id === o.id} onPointerDown={edit && onItem('roof_obstacle', o, face)} />;
+        })}
+        {design.trees.map((x) => (
+          <TreeMesh key={x.id} tree={x} selected={selection?.type === 'tree' && selection.id === x.id} onPointerDown={edit && onItem('tree', x, null)} />
+        ))}
+      </group>
       {design.boxes.map((x) => (
         <BoxMesh key={x.id} box={x} elevation={elevation} selected={selection?.type === 'box' && selection.id === x.id} onPointerDown={edit && onItem('box', x, null)} />
       ))}

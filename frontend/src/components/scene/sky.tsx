@@ -109,6 +109,9 @@ function reflect(scene: THREE.Scene, material: THREE.ShaderMaterial, pmrem: THRE
   return () => target.dispose();
 }
 
+/** Shortest time between two pictures of the sky, in milliseconds. Filtering one for matt and glossy surfaces is a lot of work for a small graphics card. */
+const PAUSE = 200;
+
 export function Sky({ azimuth, elevation, reach, detail }: { azimuth: number; elevation: number; reach: number; detail: number }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
@@ -118,7 +121,8 @@ export function Sky({ azimuth, elevation, reach, detail }: { azimuth: number; el
   const material = useMemo(() => skyMaterial(), []);
   const pmrem = useMemo(() => new THREE.PMREMGenerator(gl), [gl]);
   const lamp = useRef<THREE.DirectionalLight>(null);
-  // Reflections change slowly, so they are redrawn in steps while the time slider moves.
+  const mirror = useRef<{ at: number; clear: () => void } | null>(null);
+  // Reflections change slowly, so they are redrawn in steps while the sun moves.
   const step = `${Math.round(elevation / 2.5)}/${Math.round(azimuth / 9)}`;
 
   useLayoutEffect(() => {
@@ -126,8 +130,19 @@ export function Sky({ azimuth, elevation, reach, detail }: { azimuth: number; el
     invalidate();
   }, [material, light, dir, scene, invalidate]);
 
-  // `step` is listed on purpose: one picture per step of the sun.
-  useLayoutEffect(() => reflect(scene, material, pmrem), [step, material, pmrem, scene]);
+  // `step` is listed on purpose: one picture per step of the sun, and the last one always.
+  useLayoutEffect(() => {
+    const draw = () => {
+      const old = mirror.current;
+      mirror.current = { at: performance.now(), clear: reflect(scene, material, pmrem) };
+      old?.clear();
+      invalidate();
+    };
+    const wait = mirror.current ? mirror.current.at + PAUSE - performance.now() : 0;
+    if (wait <= 0) return draw();
+    const id = setTimeout(draw, wait);
+    return () => clearTimeout(id);
+  }, [step, material, pmrem, scene, invalidate]);
 
   useLayoutEffect(() => {
     const c = lamp.current?.shadow.camera;
@@ -141,6 +156,8 @@ export function Sky({ azimuth, elevation, reach, detail }: { azimuth: number; el
 
   useEffect(
     () => () => {
+      mirror.current?.clear();
+      mirror.current = null;
       material.dispose();
       pmrem.dispose();
     },

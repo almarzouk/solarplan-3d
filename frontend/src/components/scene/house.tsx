@@ -2,7 +2,7 @@
 
 // The building and everything on or next to it. Coordinates are the engine's: x east, y north, z up, in metres.
 import type { ThreeEvent } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { toXyz } from '@/lib/geometry';
 import type { Box, BuildingGeometry, Face, RoofObstacle, Vec2, Vec3 } from '@/lib/types';
@@ -120,7 +120,7 @@ export function Neighbours({ building }: { building: BuildingGeometry }) {
   );
 }
 
-export function RoofObstacleMesh({ face, o, selected, onPointerDown }: { face: Face; o: RoofObstacle; selected: boolean; onPointerDown?: (e: ThreeEvent<PointerEvent>) => void }) {
+export const RoofObstacleMesh = memo(function RoofObstacleMesh({ face, o, selected, onPointerDown }: { face: Face; o: RoofObstacle; selected: boolean; onPointerDown?: (e: ThreeEvent<PointerEvent>) => void }) {
   const quat = useMemo(() => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(vec(face.u), vec(face.v), vec(face.n))), [face]);
   const at = toXyz(face, o.x, o.y);
   const glow = { emissive: selected ? HIGHLIGHT : '#000000', emissiveIntensity: selected ? 0.45 : 0 };
@@ -175,7 +175,7 @@ export function RoofObstacleMesh({ face, o, selected, onPointerDown }: { face: F
       </mesh>
     </group>
   );
-}
+});
 
 function Bricks({ w, d, h, glow }: { w: number; d: number; h: number; glow: { emissive: string; emissiveIntensity: number } }) {
   const geometry = useMemo(() => {

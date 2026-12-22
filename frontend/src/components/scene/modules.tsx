@@ -1,7 +1,7 @@
 'use client';
 
 import type { ThreeEvent } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { pose, type Size } from '@/lib/geometry';
 import type { Face, Module, Vec3 } from '@/lib/types';
@@ -10,11 +10,14 @@ import { cells } from './textures';
 const vec = (p: Vec3) => new THREE.Vector3(...p);
 const unit = new THREE.BoxGeometry(1, 1, 1);
 
-/** Adds the cell pattern over the colour of each module. `legend` keeps colours as in the legend, whatever the light. */
-function glassMaterial(legend: boolean): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map: cells(), roughness: legend ? 0.5 : 0.16, metalness: 0, envMapIntensity: legend ? 0.4 : 1.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
+/** Adds the cell pattern over the colour of each module. */
+function glassMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map: cells(), metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
+  m.userData.legend = { value: 0 };
   m.onBeforeCompile = (s) => {
+    s.uniforms.legend = m.userData.legend;
     s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float legend;')
       .replace('#include <map_fragment>', '')
       .replace(
         '#include <color_fragment>',
@@ -23,10 +26,15 @@ function glassMaterial(legend: boolean): THREE.MeshStandardMaterial {
         float bright = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
         diffuseColor.rgb = mix(diffuseColor.rgb * cell.g, vec3(0.62, 0.65, 0.68), cell.r * mix(0.55, 0.5, smoothstep(0.0, 0.1, bright)));`,
       )
-      .replace('#include <opaque_fragment>', `${legend ? 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, 0.72);' : ''}\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, 0.72 * legend);\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `module-${legend}`;
   return m;
+}
+/** With `legend` the colours stay as in the legend, whatever the light. One shader for both, so switching costs nothing. */
+function finish(m: THREE.MeshStandardMaterial, legend: boolean) {
+  m.userData.legend.value = legend ? 1 : 0;
+  m.roughness = legend ? 0.5 : 0.16;
+  m.envMapIntensity = legend ? 0.4 : 1.1;
 }
 
 interface Props {
@@ -40,13 +48,14 @@ interface Props {
 }
 
 /** All modules of a design in five draw calls: frame, glass, rails and the back plates of tilted rows. */
-export function Modules({ faces, modules, size, colors, onPointerDown, solid, legend = false }: Props) {
+export const Modules = memo(function Modules({ faces, modules, size, colors, onPointerDown, solid, legend = false }: Props) {
   const frame = useRef<THREE.InstancedMesh>(null);
   const glass = useRef<THREE.InstancedMesh>(null);
   const rail = useRef<THREE.InstancedMesh>(null);
   const back = useRef<THREE.InstancedMesh>(null);
   const shown = useMemo(() => modules.filter((m) => faces.has(m.face)), [modules, faces]);
-  const material = useMemo(() => glassMaterial(legend), [legend]);
+  const material = useMemo(() => glassMaterial(), []);
+  useLayoutEffect(() => finish(material, legend), [material, legend]);
   // Buffers grow in steps, so adding a module does not rebuild the mesh every time.
   const room = Math.max(32, 2 ** Math.ceil(Math.log2(shown.length + 1)));
   useLayoutEffect(() => {
@@ -112,4 +121,4 @@ export function Modules({ faces, modules, size, colors, onPointerDown, solid, le
       />
     </>
   );
-}
+});

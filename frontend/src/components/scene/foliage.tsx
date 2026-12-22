@@ -2,7 +2,7 @@
 
 // Trees, hedges and shrubs: many small sprigs of leaves around a dark core, lit as one soft volume.
 import type { ThreeEvent } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Tree, Vec2 } from '@/lib/types';
 import { leaves, random } from './textures';
@@ -99,7 +99,7 @@ function Leaves({ geometry, color, castShadow = true, ...p }: { geometry: THREE.
 
 const GREENS = ['#6d8f3a', '#7f9a44', '#5d8236'];
 
-export function TreeMesh({ tree, selected, onPointerDown }: { tree: Tree; selected?: boolean; onPointerDown?: (e: ThreeEvent<PointerEvent>) => void }) {
+export const TreeMesh = memo(function TreeMesh({ tree, selected, onPointerDown }: { tree: Tree; selected?: boolean; onPointerDown?: (e: ThreeEvent<PointerEvent>) => void }) {
   const r = Math.min(tree.radius, tree.height / 2);
   const kind = Math.abs(Math.round(tree.x * 7 + tree.y * 13));
   const stem = tree.height - r;
@@ -130,7 +130,7 @@ export function TreeMesh({ tree, selected, onPointerDown }: { tree: Tree; select
       )}
     </group>
   );
-}
+});
 
 export function Hedge({ from, to, height = 1.3, depth = 0.8 }: { from: [number, number]; to: [number, number]; height?: number; depth?: number }) {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -159,7 +159,7 @@ export function Shrub({ at, r, color = '#6c9440' }: { at: [number, number]; r: n
 }
 
 /** Rows of trees and small woods in the fields around the plot, in one draw call. */
-export function Woods() {
+export const Woods = memo(function Woods() {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const trees = useMemo(() => {
     const next = random(53);
@@ -200,4 +200,4 @@ export function Woods() {
       <meshStandardMaterial map={leaves()} alphaTest={0.35} vertexColors side={THREE.DoubleSide} roughness={0.9} envMapIntensity={0.7} onBeforeCompile={steady} />
     </instancedMesh>
   );
-}
+});

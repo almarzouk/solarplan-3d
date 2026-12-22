@@ -1,7 +1,7 @@
 'use client';
 
 // Plot, fields and horizon around the house. All of it is scenery: it is not part of the design and throws no shade on it.
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Box, BuildingGeometry, Vec2 } from '@/lib/types';
 import { doorsOf, plate, type Style } from './building';
@@ -51,12 +51,12 @@ function rounded(x0: number, y0: number, x1: number, y1: number, r: number, plac
   );
 }
 
-export function Garden({ building, party, boxes, style }: { building: BuildingGeometry; party?: number[]; boxes: Box[]; style: Style }) {
+export const Garden = memo(function Garden({ building, party, boxes, style }: { building: BuildingGeometry; party?: number[]; boxes: Box[]; style: Style }) {
   const plot = useMemo(() => plotOf(building.footprint), [building.footprint]);
   const doors = useMemo(() => doorsOf(building, style, party), [building, style, party]);
   const free = ([x, y]: Vec2, r: number) => boxes.every((b) => Math.hypot(b.x - x, b.y - y) > Math.hypot(b.w, b.d) / 2 + r);
   return style === 'business' ? <Yard plot={plot} free={free} /> : <Lawn plot={plot} doors={doors} free={free} />;
-}
+});
 
 type Doors = ReturnType<typeof doorsOf>;
 
