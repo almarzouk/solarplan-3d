@@ -155,6 +155,12 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
             glide
             onReady={start}
             label={picture}
+            instead={
+              <picture>
+                <source media="(orientation: portrait)" srcSet="/bilder/mittag-hoch.webp" width={860} height={1864} />
+                <img src="/bilder/mittag-breit.webp" width={1600} height={1000} alt={picture} onLoad={start} className="absolute inset-0 size-full object-cover object-right" />
+              </picture>
+            }
           >
             {MEASURES.map(({ value, ...line }) => (
               <Measure key={value} {...line} shown={stage === 1}>{m(value)}</Measure>

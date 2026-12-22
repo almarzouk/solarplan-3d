@@ -40,6 +40,9 @@ One Zustand store holds the design payload, exactly as the API expects it, and s
 all read and write that store. Geometry shown on screen comes from the API, so the picture and the calculation cannot drift apart. The canvas only
 renders when something changes.
 
+A device may take the graphics memory away, as phones do with pages in the background. The scene is then built again on a new canvas as soon as the
+visitor is back. A browser without WebGL 2 gets a picture of the house on the landing page, and the view from above and the list in the planner.
+
 One scene (`frontend/src/components/scene`) draws the building for the landing page, the designer and the result. Roof, modules and obstacles are the
 geometry from the API; windows, tiles, garden and fields are decoration and never enter a calculation. The sun and the light stand where they are at
 the chosen place, day and hour.

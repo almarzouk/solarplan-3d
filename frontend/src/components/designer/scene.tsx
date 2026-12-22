@@ -2,7 +2,7 @@
 
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { fits, snap, sunPosition, toUv, toXyz, type Size } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
@@ -51,6 +51,8 @@ interface Props {
   /** Only the building: trees and everything on the roof are hidden, but stay loaded. */
   bare?: boolean;
   onReady?: () => void;
+  /** Shown where the browser has no 3D. By default a hint at the other views of the planner. */
+  instead?: ReactNode;
   /** More to draw, in the engine's coordinates. */
   children?: ReactNode;
 }
@@ -59,8 +61,13 @@ const QUIET: Finish = { roof: '#6d7471' };
 /** Sharper shadows where a mouse and enough cores suggest a real computer; phones get the smaller map. */
 const detail = () => (matchMedia('(pointer: fine)').matches && navigator.hardwareConcurrency >= 8 ? 4096 : 2048);
 
-export default function Scene({ sun, label, zoom = true, shot, inset, glide, onReady, children, ...p }: Props) {
+export default function Scene({ sun, label, zoom = true, shot, inset, glide, onReady, instead, children, ...p }: Props) {
   const { t } = useI18n();
+  const [losses, setLosses] = useState(0);
+  const onLost = useCallback(() => {
+    supported = undefined; // the browser may refuse a second one
+    setLosses((n) => n + 1);
+  }, []);
   const reach = sceneReach(p.building, p.design);
   const { lat, lon } = p.design.location;
   const pos = sunPosition(dateOf(sun.day, sun.hour), lat, lon);
@@ -71,8 +78,8 @@ export default function Scene({ sun, label, zoom = true, shot, inset, glide, onR
   const official = p.design.building.source === 'official';
   // A new official building starts a new camera.
   const site = p.building.aerial?.url ?? 'manual';
-  if (!webgl())
-    return (
+  if (!webgl() || losses > 5)
+    return instead ?? (
       <div className="absolute inset-0 grid place-items-center bg-surface p-8 text-center text-muted">
         <p className="max-w-sm">{t('Dieser Browser kann keine 3D-Ansicht zeigen. Die Ansichten „Von oben“ und „Liste“ im Planer funktionieren trotzdem.', 'This browser cannot show the 3D view. The planner’s “From above” and “List” views still work.')}</p>
       </div>
@@ -80,7 +87,7 @@ export default function Scene({ sun, label, zoom = true, shot, inset, glide, onR
   return (
     <div role="img" aria-label={label} className="absolute inset-0">
       <Canvas
-        key={site}
+        key={`${site}/${losses}`}
         frameloop="demand"
         shadows="percentage"
         dpr={[1, 1.75]}
@@ -98,7 +105,7 @@ export default function Scene({ sun, label, zoom = true, shot, inset, glide, onR
         </group>
         <OrbitControls makeDefault enableZoom={zoom} enablePan={zoom} maxPolarAngle={1.5} minDistance={5} maxDistance={260} enableDamping={false} />
         <Rig radius={own} height={p.building.height} shot={view} inset={inset} glide={glide} />
-        <Refresh page={!zoom} onReady={onReady} />
+        <Refresh page={!zoom} onReady={onReady} onLost={onLost} />
       </Canvas>
       {p.building.aerial && <Credit text={p.building.aerial.attribution} />}
     </div>
@@ -114,7 +121,7 @@ function letScroll(canvas: HTMLElement) {
 }
 
 /** The frame loop only runs on demand; fonts, textures and resizes need one more frame. */
-function Refresh({ page, onReady }: { page: boolean; onReady?: () => void }) {
+function Refresh({ page, onReady, onLost }: { page: boolean; onReady?: () => void; onLost: () => void }) {
   const { invalidate, controls, gl, scene, camera } = useThree();
   const frames = useRef(0);
   useEffect(() => {
@@ -123,6 +130,26 @@ function Refresh({ page, onReady }: { page: boolean; onReady?: () => void }) {
   useEffect(() => {
     if (controls && page) letScroll(gl.domElement);
   }, [controls, page, gl]);
+  // Phones take the graphics memory away from pages in the background. Draw again when the visitor is back, on a new canvas if the old one is dead.
+  useEffect(() => {
+    const canvas = gl.domElement;
+    let lost = false;
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (lost) onLost();
+      else invalidate();
+    };
+    const lose = () => {
+      lost = true;
+      back();
+    };
+    canvas.addEventListener('webglcontextlost', lose);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      canvas.removeEventListener('webglcontextlost', lose);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [gl, invalidate, onLost]);
   useFrame(() => {
     if (++frames.current === 2) {
       gl.compile(scene, camera); // also what is still hidden, so that nothing has to wait when it appears
