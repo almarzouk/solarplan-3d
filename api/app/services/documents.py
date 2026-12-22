@@ -130,6 +130,10 @@ def protocol_pdf(p: dict[str, Any]) -> bytes:
     )  # fmt: skip
 
 
+INK = "#13201a"
+OBSTACLES = {"window": "#8fb9c9", "chimney": "#5e3329", "blocked": "#8c979b"}
+
+
 def roof_plan(c: Context) -> str:
     """Roof from above, north up, with every module. Holds only numbers and face ids."""
     pts = np.concatenate([f.polygon[:, :2] for f in c.building.faces])
@@ -144,15 +148,16 @@ def roof_plan(c: Context) -> str:
     faces = {f.id: f for f in c.building.faces}
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.2f} {h:.2f}" width="{w * 40:.0f}" height="{h * 40:.0f}">']
     out += [
-        f'<polygon points="{path(f.polygon)}" fill="#e9eeee" stroke="#3b5059" stroke-width="{px * 0.5:.3f}"/>' for f in c.building.faces
+        f'<polygon points="{path(f.polygon)}" fill="{"#c3c8c3" if f.is_flat else "#a9604a"}" stroke="#ffffff" stroke-width="{px * 0.5:.3f}"/>'
+        for f in c.building.faces
     ]
     for o in c.obstacles:
         if o.face in faces:
             box = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) * [o.w / 2, o.h / 2] + [o.x, o.y]
-            out.append(f'<polygon points="{path(faces[o.face].to_xyz(box))}" fill="#b9583a"/>')
+            out.append(f'<polygon points="{path(faces[o.face].to_xyz(box))}" fill="{OBSTACLES[o.kind]}"/>')
     for m in c.modules:
         ring = layout.corners(faces[m.face], m, c.module_type)
-        out.append(f'<polygon points="{path(ring)}" fill="#0a5156" stroke="#ffffff" stroke-width="{px * 0.3:.3f}"/>')
+        out.append(f'<polygon points="{path(ring)}" fill="#1d2c4d" stroke="#e4e8e2" stroke-width="{px * 0.3:.3f}"/>')
     for f in c.building.faces:  # the name of each used face stands outside the roof, beside its lowest edge
         if any(m.face == f.id for m in c.modules):
             ring = f.polygon
@@ -162,13 +167,13 @@ def roof_plan(c: Context) -> str:
             at = at + away / max(float(np.hypot(*away)), 0.01) * px * 4
             out.append(
                 f'<text x="{at[0] - lo[0] + edge:.2f}" y="{hi[1] - at[1] + edge + px * 1.4:.2f}" font-family="Instrument Sans, sans-serif" '
-                f'font-size="{px * 4:.2f}" font-weight="700" text-anchor="middle" fill="#3b5059">{f.id}</text>'
+                f'font-size="{px * 4:.2f}" font-weight="700" text-anchor="middle" fill="{INK}">{f.id}</text>'
             )
     x, y = w - px * 3, px * 1
     out.append(
-        f'<path d="M{x:.2f} {y:.2f}l{px * 1.6:.2f} {px * 5:.2f}l{-px * 1.6:.2f} {-px * 1.2:.2f}l{-px * 1.6:.2f} {px * 1.2:.2f}z" fill="#3b5059"/>'
+        f'<path d="M{x:.2f} {y:.2f}l{px * 1.6:.2f} {px * 5:.2f}l{-px * 1.6:.2f} {-px * 1.2:.2f}l{-px * 1.6:.2f} {px * 1.2:.2f}z" fill="{INK}"/>'
     )
     out.append(
-        f'<text x="{x:.2f}" y="{y + px * 9:.2f}" font-family="Instrument Sans, sans-serif" font-size="{px * 4:.2f}" text-anchor="middle" fill="#3b5059">N</text></svg>'
+        f'<text x="{x:.2f}" y="{y + px * 9:.2f}" font-family="Instrument Sans, sans-serif" font-size="{px * 4:.2f}" text-anchor="middle" fill="{INK}">N</text></svg>'
     )
     return "".join(out)

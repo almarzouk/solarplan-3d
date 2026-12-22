@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session, selectinload, undefer
 from app.core.db import get_db
 from app.core.deps import STAFF, current_user, limit, may_see, require
 from app.core.errors import forbidden, not_found
-from app.models import DesignVersion, Project, Quote, User
+from app.models import Project, Quote, User
 from app.modules.designs import SaveIn, finished_simulation, owned, private_copy, version_out
-from app.schemas import AcceptIn, DesignPayload, MeasureIn, QuoteIn, ReasonIn, RegistrationIn, RequestIn, ScheduleIn
-from app.services import documents, layouts, projects
+from app.schemas import AcceptIn, MeasureIn, QuoteIn, ReasonIn, RegistrationIn, RequestIn, ScheduleIn
+from app.services import projects
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 CUSTOMER = require("customer")
@@ -122,13 +122,6 @@ def read_design(project_id: uuid.UUID, user: User = Depends(current_user), db: S
     p = visible(db, project_id, user)
     q = projects.accepted_quote(p)
     return version_out(q.version if q and p.status not in projects.BEFORE_CONTRACT else projects.current_version(p))
-
-
-def svg(db: Session, v: DesignVersion) -> Response:
-    plan = documents.roof_plan(layouts.context(db, DesignPayload.model_validate(v.payload)))
-    return Response(
-        plan, media_type="image/svg+xml", headers={"Cache-Control": "private, no-store", "Content-Security-Policy": "default-src 'none'"}
-    )
 
 
 def pdf(content: bytes, name: str) -> Response:

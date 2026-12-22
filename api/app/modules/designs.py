@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -12,7 +12,7 @@ from app.core.deps import current_user, may_see
 from app.core.errors import AppError, conflict, forbidden, not_found
 from app.models import Design, DesignVersion, Simulation, User
 from app.schemas import DesignPayload, Line, Text
-from app.services import projects, simulations
+from app.services import documents, layouts, projects, simulations
 
 router = APIRouter(prefix="/designs", tags=["designs"])
 
@@ -59,6 +59,13 @@ def version_out(v: DesignVersion) -> dict[str, Any]:
         "number": v.number, "created_at": v.created_at, "note": v.note, "payload": v.payload,
         "simulation_id": v.simulation_id, "result": v.simulation.result, "engine_version": v.simulation.engine_version,
     }  # fmt: skip
+
+
+def plan_svg(db: Session, v: DesignVersion) -> Response:
+    plan = documents.roof_plan(layouts.context(db, DesignPayload.model_validate(v.payload)))
+    return Response(
+        plan, media_type="image/svg+xml", headers={"Cache-Control": "private, no-store", "Content-Security-Policy": "default-src 'none'"}
+    )
 
 
 def finished_simulation(db: Session, sim_id: uuid.UUID, user: User) -> Simulation:
@@ -139,6 +146,12 @@ def read(design_id: uuid.UUID, user: User = Depends(current_user), db: Session =
         "order": {"id": order.id, "code": order.code} if order else None,
         "versions": [{"number": v.number, "created_at": v.created_at, "note": v.note} for v in d.versions],
     }
+
+
+@router.get("/{design_id}/plan.svg")
+def plan(design_id: uuid.UUID, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    d = visible(db, design_id, user)
+    return plan_svg(db, next(v for v in d.versions if v.number == d.current_version))
 
 
 @router.get("/{design_id}/versions/{number}")

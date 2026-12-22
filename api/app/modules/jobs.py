@@ -11,7 +11,8 @@ from app.core.db import get_db
 from app.core.deps import require
 from app.core.errors import not_found
 from app.models import Project, User
-from app.modules.projects import pdf, svg
+from app.modules.designs import plan_svg
+from app.modules.projects import pdf
 from app.schemas import ProtocolIn
 from app.services import projects
 
@@ -67,7 +68,7 @@ def read(project_id: uuid.UUID, user: User = Depends(INSTALLER), db: Session = D
 def plan(project_id: uuid.UUID, user: User = Depends(INSTALLER), db: Session = Depends(get_db)) -> Response:
     q = projects.accepted_quote(mine(db, project_id, user))
     assert q is not None
-    return svg(db, q.version)
+    return plan_svg(db, q.version)
 
 
 @router.get("/{project_id}/protocol.pdf")

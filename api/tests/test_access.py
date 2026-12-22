@@ -23,7 +23,8 @@ def test_customer_cannot_open_a_foreign_design() -> None:
     d = saved(mine)
     assert mine.get(f"/api/v1/designs/{d}").status_code == 200
     sim = mine.get(f"/api/v1/designs/{d}").json()["current"]["simulation_id"]
-    for path in (f"/api/v1/designs/{d}", f"/api/v1/designs/{d}/versions/1", f"/api/v1/simulations/{sim}"):
+    assert mine.get(f"/api/v1/designs/{d}/plan.svg").text.count("<polygon") == 2 + 5  # two roof areas and the modules
+    for path in (f"/api/v1/designs/{d}", f"/api/v1/designs/{d}/plan.svg", f"/api/v1/designs/{d}/versions/1", f"/api/v1/simulations/{sim}"):
         assert other.get(path).status_code == 404
     assert other.delete(f"/api/v1/designs/{d}").status_code == 404
     assert other.patch(f"/api/v1/designs/{d}", json={"name": "x"}).status_code == 404
@@ -35,7 +36,9 @@ def test_anonymous_and_installer_see_no_designs(client) -> None:
     assert client.get("/api/v1/designs").status_code == 401
     assert signed_in("montage").get("/api/v1/designs").status_code == 403
     d = saved(signed_in("kunde"))
-    assert signed_in("montage").get(f"/api/v1/designs/{d}").status_code == 404
+    for path in (f"/api/v1/designs/{d}", f"/api/v1/designs/{d}/plan.svg"):
+        assert signed_in("montage").get(path).status_code == 404
+        assert client.get(path).status_code == 401
 
 
 @pytest.mark.parametrize("role", ["customer", "planner", "installer", "admin"])
