@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { num } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
 import { useDesigner } from '@/lib/store';
 import type { Config, Demand } from '@/lib/types';
 import { Check, Choice, NumberField, Notice, SelectField, Slider, TextField } from '../ui';
+import { MeterUpload } from './meter-upload';
 
 const HOUSEHOLD = [1500, 2500, 3500, 4000, 5000];
 
@@ -13,6 +15,7 @@ export function StepDemand({ config }: { config: Config }) {
   const { design, change } = useDesigner();
   const { demand } = design;
   const home = design.segment === 'home';
+  const [source, setSource] = useState<'hours' | 'meter'>(demand.kind === 'meter' ? 'meter' : 'hours');
   const set = (patch: Partial<Demand>, tag?: string) => change((d) => ({ ...d, demand: { ...d.demand, ...patch } }), tag);
   const batteries = [0, ...config.catalog.filter((c) => c.kind === 'battery').map((c) => c.capacity_kwh ?? 0)];
   const days = t('Mo Di Mi Do Fr Sa So', 'Mon Tue Wed Thu Fri Sat Sun').split(' ');
@@ -31,7 +34,22 @@ export function StepDemand({ config }: { config: Config }) {
           options={HOUSEHOLD.map((_, i) => ({ value: String(i + 1), label: i === 4 ? '5+' : String(i + 1) }))}
         />
       )}
-      <NumberField
+      {!home && (
+        <Choice
+          legend={t('Woher kommen die Verbrauchswerte?', 'Where does the usage data come from?')}
+          value={source}
+          onChange={(v) => {
+            setSource(v);
+            if (v === 'hours') set({ kind: 'business', meter_id: null });
+          }}
+          options={[
+            { value: 'hours', label: t('Betriebszeiten', 'Opening hours') },
+            { value: 'meter', label: t('Lastgang (CSV)', 'Meter file (CSV)') },
+          ]}
+        />
+      )}
+      {!home && source === 'meter' && <MeterUpload />}
+      {(home || source === 'hours') && <NumberField
         label={home ? t('Haushaltsstrom im Jahr', 'Household electricity per year') : t('Stromverbrauch im Jahr', 'Electricity use per year')}
         hint={home ? t('Steht auf Ihrer Stromrechnung. Ohne Wärmepumpe und E-Auto.', 'Shown on your electricity bill. Without heat pump and electric car.') : t('Steht auf Ihrer Stromrechnung.', 'Shown on your electricity bill.')}
         unit="kWh"
@@ -40,8 +58,8 @@ export function StepDemand({ config }: { config: Config }) {
         step={100}
         value={demand.annual_kwh}
         onChange={(annual_kwh) => set({ annual_kwh }, 'kwh')}
-      />
-      {!home && (
+      />}
+      {!home && source === 'hours' && (
         <fieldset className="grid gap-3 rounded-xl border border-line p-3">
           <legend className="px-1 text-sm font-semibold">{t('Betriebszeiten', 'Opening hours')}</legend>
           <div className="flex flex-wrap gap-1.5">

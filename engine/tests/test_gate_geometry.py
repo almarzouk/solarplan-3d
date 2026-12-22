@@ -87,3 +87,18 @@ def test_invalid_buildings(points, roof, pitch, code) -> None:
     with pytest.raises(GeometryError) as e:
         build_manual(points, roof, 5, pitch)
     assert e.value.code == code
+
+
+def test_triangulated_roof_becomes_one_face_per_slope() -> None:
+    """A 10 x 8 m gable (40 degrees) cut into triangles with one corner 4 cm off."""
+    from solarengine.geometry import build_from_surfaces
+
+    h = 5 + 4 * math.tan(math.radians(40))
+    a, b, c, d = [0, 0, 5.0], [10, 0, 5.04], [10, 8, 5.0], [0, 8, 5.0]
+    r1, r2 = [0, 4, h], [10, 4, h]
+    built = build_from_surfaces([[a, b, r2], [a, r2, r1], [c, d, r1], [c, r1, r2]], [], [(0, 0), (10, 0), (10, 8), (0, 8)])
+    assert len(built.faces) == 2
+    for f in built.faces:
+        assert f.area == pytest.approx(40 / math.cos(math.radians(40)), rel=0.01)
+        assert f.pitch == pytest.approx(40, abs=1)
+        assert min(abs(f.azimuth - 180), abs(f.azimuth), abs(f.azimuth - 360)) < 1

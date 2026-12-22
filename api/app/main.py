@@ -9,7 +9,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.deps import check_origin
 from app.core.errors import install_error_handlers
-from app.modules import admin, auth, designer, designs, simulations
+from app.modules import admin, auth, designer, designs, meters, simulations, sites
 
 logging.basicConfig(level=get_settings().log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -24,7 +24,7 @@ app = FastAPI(
 install_error_handlers(app)
 
 api = APIRouter(prefix="/api/v1", dependencies=[Depends(check_origin)])
-for module in (auth, designer, simulations, designs, admin):
+for module in (auth, designer, sites, meters, simulations, designs, admin):
     api.include_router(module.router)
 app.include_router(api)
 

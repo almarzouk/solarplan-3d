@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+import { count, step } from './helpers';
+
+// The address service and the aerial image are outside services; everything else is real.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/designer/address-search', (r) =>
+    r.fulfill({ json: { items: [{ label: 'Musterweg 7, 53115 Bonn', lat: 50.734079, lon: 7.094727, state: 'NW', exact: true }], attribution: '© OpenStreetMap' } }),
+  );
+  await page.route('**/api/v1/designer/aerial/**', (r) => r.fulfill({ status: 503, json: { code: 'aerial_down' } }));
+});
+
+test('visitor finds the own house on the official model and calculates it', async ({ page }) => {
+  await page.goto('/planer');
+  await page.getByLabel('Adresse suchen').fill('Musterweg 7 Bonn');
+  await page.getByRole('button', { name: 'Suchen' }).click();
+  await page.getByRole('button', { name: 'Musterweg 7, 53115 Bonn' }).click();
+  await page.getByRole('button', { name: /^Gebäude 1:/ }).click();
+  await expect(page.getByText('Ihr Gebäude aus dem amtlichen 3D-Modell')).toBeVisible();
+  await expect(page.getByText('Geobasis NRW, dl-de/zero-2-0').first()).toBeVisible();
+
+  await step(page, 'Module');
+  await page.getByRole('button', { name: /Dachfläche R\d.*belegen/ }).first().click();
+  await expect(count(page)).not.toHaveText('0');
+  await step(page, 'Verbrauch');
+  await page.getByRole('button', { name: 'Ertrag und Ersparnis berechnen' }).click();
+  await page.waitForURL(/\/ergebnis\//);
+  await expect(page.getByText('Solarstrom im Jahr')).toBeVisible({ timeout: 90_000 });
+});
+
+test('company uploads a meter file; a wrong file is explained', async ({ page }) => {
+  await page.goto('/planer');
+  await page.getByRole('radio', { name: 'Gewerbe', exact: true }).check();
+  await step(page, 'Module');
+  await page.getByRole('radio', { name: 'Anzahl', exact: true }).check();
+  await page.getByLabel('Module je Fläche').fill('20');
+  await page.getByRole('button', { name: /^Flachdach R1.*belegen/ }).click();
+  await expect(count(page)).toHaveText('20');
+
+  await step(page, 'Verbrauch');
+  await page.getByRole('radio', { name: 'Lastgang (CSV)' }).check();
+  const input = page.getByLabel('Lastgang als CSV-Datei');
+  await input.setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Datum;kW\n01.01.2025 00:00;1\n') });
+  await expect(page.getByText('Die Datei muss ein ganzes Jahr in 15-Minuten-Werten enthalten.')).toBeVisible();
+  const example = await page.request.get('/api/v1/meter-uploads/example.csv');
+  await input.setInputFiles({ name: 'lastgang.csv', mimeType: 'text/csv', buffer: await example.body() });
+  await expect(page.getByText(/kWh im Jahr$/)).toBeVisible();
+  await page.getByRole('button', { name: 'Ertrag und Ersparnis berechnen' }).click();
+  await page.waitForURL(/\/ergebnis\//);
+  await expect(page.getByText('Solarstrom im Jahr')).toBeVisible({ timeout: 90_000 });
+});

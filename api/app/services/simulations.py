@@ -14,10 +14,11 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import CatalogItem, Design, DesignVersion, PriceList, Simulation, SimulationCache, TariffVersion, User
+from app.core.errors import AppError
+from app.models import CatalogItem, Design, DesignVersion, MeterUpload, PriceList, Simulation, SimulationCache, TariffVersion, User
 from app.schemas import DesignPayload
 
-from . import layouts, pricing, tariffs
+from . import layouts, lod2, meters, pricing, tariffs
 
 if TYPE_CHECKING:
     from solarengine.finance import FinanceResult
@@ -27,6 +28,10 @@ MAX_ATTEMPTS = 2
 STALE = timedelta(minutes=10)
 MAINTENANCE_RATE = 0.015
 INVERTER_YEAR = 13
+
+
+class MeterGone(Exception):
+    """The uploaded load profile was deleted before the calculation ran."""
 
 
 def relevant(p: DesignPayload) -> dict[str, Any]:
@@ -40,7 +45,7 @@ def content_hash(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def cache_key(input_hash: str, tariff: TariffVersion, prices: PriceList, module: CatalogItem) -> str:
+def cache_key(input_hash: str, tariff: TariffVersion, prices: PriceList, module: CatalogItem, site: str = "") -> str:
     s = get_settings()
     versions = [
         ENGINE_VERSION,
@@ -50,8 +55,20 @@ def cache_key(input_hash: str, tariff: TariffVersion, prices: PriceList, module:
         prices.code,
         content_hash(prices.data),
         content_hash(module.data),
+        *([site] if site else []),
     ]
     return content_hash([input_hash, *versions, s.weather_source, s.weather_first_year, s.weather_last_year])
+
+
+def readable_meter(db: Session, meter_id: uuid.UUID, user: User | None) -> MeterUpload:
+    """An upload without an account is found by its random id; one of an account only by its owner and staff."""
+    m = db.get(MeterUpload, meter_id)
+    allowed = m is not None and m.expires_at > datetime.now(UTC)
+    if m is not None and m.owner_id is not None:
+        allowed = allowed and user is not None and (user.id == m.owner_id or user.role in ("planner", "admin"))
+    if m is None or not allowed:
+        raise AppError(422, "meter_gone", "Der Lastgang ist nicht mehr gespeichert. Bitte laden Sie ihn noch einmal hoch.")
+    return m
 
 
 def enqueue(db: Session, p: DesignPayload, user: User | None) -> Simulation:
@@ -60,13 +77,16 @@ def enqueue(db: Session, p: DesignPayload, user: User | None) -> Simulation:
     kwp = layouts.ensure_valid(c)
     tariff = tariffs.find(db, p.commissioning)
     tariffs.apply(tariff, kwp, p.controllable)
+    if p.demand.meter_id is not None:
+        meter = readable_meter(db, p.demand.meter_id, user)
+        p = p.model_copy(update={"demand": p.demand.model_copy(update={"annual_kwh": max(500.0, round(meter.annual_kwh, 1))})})
     prices = pricing.active_price_list(db)
     sim = Simulation(
         id=uuid.uuid4(), status="queued", input=p.model_dump(mode="json"), input_hash=content_hash(relevant(p)), result=None,
         tariff_id=tariff.id, price_list_id=prices.id, owner_id=user.id if user and not user.is_demo else None,
         expires_at=datetime.now(UTC) + timedelta(hours=get_settings().anonymous_ttl_hours),
     )  # fmt: skip
-    hit = db.get(SimulationCache, cache_key(sim.input_hash, tariff, prices, c.item))
+    hit = db.get(SimulationCache, cache_key(sim.input_hash, tariff, prices, c.item, c.site))
     if hit is not None and p.demand.kind != "meter":
         hit.used_at = datetime.now(UTC)
         sim.status, sim.result, sim.engine_version, sim.finished_at = "done", hit.result, ENGINE_VERSION, datetime.now(UTC)
@@ -111,6 +131,9 @@ def execute(db: Session, sim_id: uuid.UUID) -> None:
     except WeatherUnavailable:
         db.rollback()
         sim.status, sim.error = "failed", "weather_unavailable"
+    except MeterGone:
+        db.rollback()
+        sim.status, sim.error = "failed", "meter_gone"
     except Exception:
         log.exception("simulation %s failed", sim_id)
         db.rollback()
@@ -142,8 +165,12 @@ def run(db: Session, sim: Simulation) -> tuple[dict[str, Any], str]:
 
     d = p.demand
     hours = loads.OpeningHours(tuple(d.hours.weekdays), d.hours.start, d.hours.end, d.hours.base_share)
+    upload = db.get(MeterUpload, d.meter_id) if d.meter_id else None
+    if d.kind == "meter" and upload is None:
+        raise MeterGone
     demand = Demand(
         d.kind, d.annual_kwh, hours,
+        meter=meters.unpack(upload.data) if upload else None, meter_first_weekday=upload.first_weekday if upload else 0,
         heat_pump=loads.HeatPump(d.heat_pump.heat_kwh, d.heat_pump.seasonal_cop) if d.heat_pump else None,
         car=loads.ElectricCar(d.car.km_per_year, d.car.kwh_per_100km, solar_led=d.car.solar_led, home_by_day=d.car.home_by_day) if d.car else None,
     )  # fmt: skip
@@ -152,6 +179,7 @@ def run(db: Session, sim: Simulation) -> tuple[dict[str, Any], str]:
         c.building, c.module_type, c.modules, ac_kw, c.obstacles,
         [Tree(t.x, t.y, t.height, t.radius) for t in p.trees],
         [Box(b.x, b.y, b.w, b.d, b.height, b.rot) for b in p.boxes],
+        c.neighbour_edges,
     )  # fmt: skip
     weather = get_weather(db, p.location.lat, p.location.lon)
     money = Money(cost["total"], p.price_ct, applied.feed_in, applied.fallback, MAINTENANCE_RATE, p.price_increase, replacement)
@@ -171,6 +199,9 @@ def run(db: Session, sim: Simulation) -> tuple[dict[str, Any], str]:
             "inverter_efficiency": 0.96,
             "module_degradation": 0.005,
             "battery": {"round_trip": 0.9025, "power_kw": battery.power_kw, "capacity_after_20_years": 0.7} if battery else None,
+            "building": {"source": p.building.source, "neighbours": len(c.neighbours)} | (
+                {"attribution": lod2.REGIONS[lod2.get(db, p.building.id).region].attribution} if p.building.source == "official" else {}
+            ),
             "partial_shading": "double_share",
             "maintenance_rate": MAINTENANCE_RATE,
             "inverter_replacement": {"year": INVERTER_YEAR, "eur": replacement},
@@ -182,7 +213,7 @@ def run(db: Session, sim: Simulation) -> tuple[dict[str, Any], str]:
             "tariff": tariff.code,
         },
     }  # fmt: skip
-    return result, cache_key(sim.input_hash, tariff, prices, c.item)
+    return result, cache_key(sim.input_hash, tariff, prices, c.item, c.site)
 
 
 def finance_out(f: FinanceResult) -> dict[str, Any]:
@@ -221,6 +252,8 @@ def cleanup(db: Session) -> int:
         )
     )
     db.execute(text("DELETE FROM simulation_cache WHERE used_at < now() - interval '90 days'"))
+    db.execute(text("DELETE FROM meter_uploads WHERE expires_at < now()"))
+    db.execute(text("DELETE FROM geocode_cache WHERE fetched_at < now() - interval '30 days'"))
     db.execute(text("DELETE FROM user_sessions WHERE expires_at < now()"))
     db.commit()
     return n.rowcount  # type: ignore[attr-defined, no-any-return]

@@ -14,8 +14,10 @@ from app.core.db import get_db
 from app.core.deps import limit, optional_user
 from app.core.errors import AppError
 from app.models import CatalogItem, SetbackRule, TariffVersion
-from app.schemas import MAX_KWP, MAX_MODULES, DesignPayload, FillIn, GeometryIn
-from app.services import layouts, pricing
+from app.schemas import MAX_KWP, MAX_MODULES, DesignPayload, FillIn, GeometryIn, ManualBuilding, OfficialBuildingIn
+from app.services import layouts, lod2, pricing
+
+from . import sites
 
 router = APIRouter(prefix="/designer", tags=["designer"], dependencies=[Depends(optional_user)])
 compute = Depends(limit("designer", lambda: 240))
@@ -57,10 +59,14 @@ def config(db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
+def aerial_of(db: Session, b: ManualBuilding | OfficialBuildingIn) -> dict[str, Any] | None:
+    return sites.aerial_info(lod2.get(db, b.id)) if isinstance(b, OfficialBuildingIn) else None
+
+
 @router.post("/geometry", dependencies=[compute])
 def geometry(body: GeometryIn, db: Session = Depends(get_db)) -> dict[str, Any]:
     building, neighbours = layouts.make_building(db, body.building)
-    return layouts.building_out(building, neighbours)
+    return layouts.building_out(building, neighbours) | {"aerial": aerial_of(db, body.building)}
 
 
 @router.post("/check", dependencies=[compute])
@@ -70,7 +76,7 @@ def check(body: DesignPayload, db: Session = Depends(get_db)) -> dict[str, Any]:
     kwp = len(c.modules) * c.module_type.watt_peak / 1000
     flat = any(m.tilt > 0.5 for m in c.modules)
     return {
-        "building": layouts.building_out(c.building, c.neighbours, c),
+        "building": layouts.building_out(c.building, c.neighbours, c) | {"aerial": aerial_of(db, body.building)},
         "violations": layouts.violations(c),
         "kwp": round(kwp, 3),
         "cost": pricing.quote_lines(pricing.active_price_list(db), body.segment, kwp, flat, body.battery_kwh) if c.modules else None,

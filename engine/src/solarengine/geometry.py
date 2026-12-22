@@ -249,6 +249,76 @@ def _hip(fp: np.ndarray, eave: float, pitch: float) -> list[np.ndarray]:
     ]
 
 
+MERGE_ANGLE = 3.0
+MERGE_OFFSET = 0.12
+
+
+def merge_coplanar(rings: list[np.ndarray]) -> list[np.ndarray]:
+    """Join neighbouring roof pieces that form one plane.
+
+    Surveys split slightly warped roofs into triangles. Pieces are joined when their directions differ by less than
+    3 degrees and no corner ends up more than 12 cm away from the common plane.
+    """
+    plans = [Polygon(r[:, :2]).buffer(0) for r in rings]
+    normals = []
+    for r in rings:
+        a = newell(r)
+        n = a / max(float(np.linalg.norm(a)), 1e-12)
+        normals.append(n if n[2] >= 0 else -n)
+    usable = {i for i, p in enumerate(plans) if normals[i][2] > 0.15 and isinstance(p, Polygon) and p.area > 1e-3}
+    out = [rings[i] for i in range(len(rings)) if i not in usable]
+    left = sorted(usable, key=lambda i: -plans[i].area)
+    while left:
+        group = [left.pop(0)]
+        shape = plans[group[0]]
+        ring = rings[group[0]]
+        grown = True
+        while grown:
+            grown = False
+            for i in left:
+                plane = _plane([rings[k] for k in group])
+                n = np.array([-plane[0], -plane[1], 1.0])
+                n /= np.linalg.norm(n)
+                if math.degrees(math.acos(min(1.0, float(n @ normals[i])))) > MERGE_ANGLE:
+                    continue
+                if shape.buffer(0.01).intersection(plans[i].boundary).length < 0.3:
+                    continue
+                points = [rings[k] for k in [*group, i]]
+                plane = _plane(points)
+                if max(float(np.abs(_height(plane, r) - r[:, 2]).max()) for r in points) > MERGE_OFFSET:
+                    continue
+                joined = (
+                    shape.buffer(0.005, join_style="mitre")
+                    .union(plans[i].buffer(0.005, join_style="mitre"))
+                    .buffer(-0.005, join_style="mitre")
+                )
+                if (
+                    not isinstance(joined, Polygon)
+                    or joined.interiors
+                    or abs(joined.area - shape.area - plans[i].area) > 0.005 * joined.area
+                ):
+                    continue
+                group.append(i)
+                left.remove(i)
+                shape = joined
+                corners = _ring(shape.simplify(0.01))
+                ring = np.column_stack([corners, _height(plane, corners)])
+                grown = True
+                break
+        out.append(ring)
+    return out
+
+
+def _plane(rings: list[np.ndarray]) -> np.ndarray:
+    """Least-squares plane z = a x + b y + c through all corners."""
+    p = np.concatenate(rings)
+    return np.linalg.lstsq(np.column_stack([p[:, 0], p[:, 1], np.ones(len(p))]), p[:, 2], rcond=None)[0]
+
+
+def _height(plane: np.ndarray, p: np.ndarray) -> np.ndarray:
+    return p[:, 0] * plane[0] + p[:, 1] * plane[1] + plane[2]
+
+
 def build_from_surfaces(
     roofs: list[list[list[float]]],
     walls: list[list[list[float]]],
@@ -271,9 +341,11 @@ def build_from_surfaces(
         return p
 
     faces = []
-    for i, r in enumerate(roofs):
+    for i, r in enumerate(merge_coplanar([fix(r) for r in roofs])):
         try:
-            faces.append(make_face(f"R{i + 1}", fix(r)))
+            f = make_face(f"R{i + 1}", r)
+            if Polygon(f.to_uv(f.polygon)).is_valid:
+                faces.append(f)
         except GeometryError:
             continue  # slivers in the source data
     if not faces:

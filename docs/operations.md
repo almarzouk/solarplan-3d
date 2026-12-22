@@ -12,4 +12,18 @@ Update: load the new images, migrate, `docker compose up -d`. Roll back: tag the
 The worker calculates one design at a time, removes expired data and, in demo mode, rebuilds all demo data every night (`DEMO_RESET_TIME`,
 default 05:30 Europe/Berlin). Weather and calculated results survive the reset.
 
+## Official buildings
+
+The extract is made once on any computer with a good connection (about 5 GB of downloads, each tile is deleted after reading) and then loaded:
+
+```bash
+solarctl buildings-extract bonn /tmp/tiles bonn.jsonl.gz
+```
+
+```bash
+solarctl buildings-load bonn bonn.jsonl.gz
+```
+
+Regions: `bonn`, `heidelberg` (`api/app/services/lod2.py`). Loading again adds new versions and hides old ones; saved designs keep theirs.
+
 Health: `GET /api/health`. Memory limits are in the compose file; the worker needs the most (weather years as arrays).

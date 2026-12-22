@@ -60,6 +60,43 @@ class WeatherDataset(WithId, Base):
     fetched_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class OfficialBuilding(Base):
+    """LoD2 model of the state survey. The id is a hash of the content, so a row never changes once a design uses it."""
+
+    __tablename__ = "official_buildings"
+    __table_args__ = (Index("ix_official_buildings_xy", "x", "y"),)
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    region: Mapped[str] = mapped_column(String(20))
+    source_id: Mapped[str] = mapped_column(String(60))
+    x: Mapped[float] = mapped_column(Float)  # UTM 32N
+    y: Mapped[float] = mapped_column(Float)
+    ground: Mapped[float] = mapped_column(Float)  # metres above sea level
+    height: Mapped[float] = mapped_column(Float)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class GeocodeCache(Base):
+    """Answers of the address search. The query itself is stored only as a hash."""
+
+    __tablename__ = "geocode_cache"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    results: Mapped[dict[str, Any]]
+    fetched_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MeterUpload(WithId, Created, Base):
+    """Uploaded load profile. Deleted automatically; results keep only totals."""
+
+    __tablename__ = "meter_uploads"
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    first_weekday: Mapped[int]
+    annual_kwh: Mapped[float] = mapped_column(Float)
+    info: Mapped[dict[str, Any]]
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
 class CatalogItem(WithId, Base):
     __tablename__ = "catalog_items"
     code: Mapped[str] = mapped_column(String(40), unique=True)

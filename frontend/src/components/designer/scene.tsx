@@ -8,7 +8,8 @@ import { fits, snap, sunPosition, toUv, toXyz, type Size } from '@/lib/geometry'
 import { dateOf } from '@/lib/scene';
 import { dragTag, useDesigner } from '@/lib/store';
 import type { BuildingGeometry, Design, Face, Module, Vec2, Vec3 } from '@/lib/types';
-import { BoxMesh, FaceLine, Ground, House, Modules, RoofObstacleMesh, sky, Sun, TreeMesh } from './house';
+import { AerialGround, BoxMesh, FaceLine, Ground, House, Modules, RoofObstacleMesh, sky, Sun, TreeMesh } from './house';
+import { Credit } from './top-view';
 
 export const sceneReach = (b: BuildingGeometry, d: Pick<Design, 'trees' | 'boxes'>) =>
   Math.min(
@@ -43,25 +44,32 @@ export default function Scene({ sun, label, zoom = true, distance = 1, focus = 0
   const pos = sun.on ? sunPosition(dateOf(sun.day, sun.hour), lat, lon) : { azimuth: 200, elevation: 48 };
   const own = Math.max(...p.building.footprint.map((q) => Math.hypot(...q)), 6);
   const far = (own * 1.750 + p.building.height * 1.1) * distance;
+  // Among real neighbours the camera starts higher, above their roofs. A new building starts a new camera.
+  const around = p.building.neighbours.length > 0;
+  const lift = around ? Math.max(far * 1.25, p.building.height * 2.6) : far * 0.72;
+  const site = p.building.aerial?.url ?? 'manual';
   return (
     <div role="img" aria-label={label} className="absolute inset-0" style={{ background: sky(pos.elevation) }}>
       <Canvas
+        key={site}
         frameloop="demand"
         shadows="percentage"
         dpr={[1, 2]}
-        camera={{ position: [far * 0.62, far * 0.72, far * 0.98], fov: 38, near: 0.5, far: 900 }}
+        camera={{ position: [far * 0.62, lift, far * 0.98], fov: 38, near: 0.5, far: 900 }}
         gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping }}
         onPointerMissed={() => p.edit && useDesigner.getState().tool === 'select' && useDesigner.getState().set({ selection: null })}
       >
         <group rotation={[-Math.PI / 2, 0, 0]}>
           <Sun azimuth={pos.azimuth} elevation={pos.elevation} reach={reach} />
           <Ground size={Math.max(90, reach * 5)} />
+          {p.building.aerial && <AerialGround key={p.building.aerial.url} aerial={p.building.aerial} />}
           <Content {...p} />
           <North r={own + 3} />
         </group>
-        <OrbitControls makeDefault enableZoom={zoom} enablePan={zoom} target={[0, p.building.height * focus, 0]} maxPolarAngle={1.5} minDistance={5} maxDistance={260} enableDamping={false} />
+        <OrbitControls makeDefault enableZoom={zoom} enablePan={zoom} target={[0, p.building.height * (around ? 0.85 : focus), 0]} maxPolarAngle={1.5} minDistance={5} maxDistance={260} enableDamping={false} />
         <Refresh />
       </Canvas>
+      {p.building.aerial && <Credit text={p.building.aerial.attribution} />}
     </div>
   );
 }

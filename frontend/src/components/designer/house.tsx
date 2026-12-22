@@ -1,11 +1,11 @@
 'use client';
 
 // Everything visible in the 3D scene. Coordinates are the engine's: x east, y north, z up, in metres.
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { pose, toXyz, type Size } from '@/lib/geometry';
-import type { Box, BuildingGeometry, Face, Module, RoofObstacle, Tree, Vec2, Vec3 } from '@/lib/types';
+import type { Aerial, Box, BuildingGeometry, Face, Module, RoofObstacle, Tree, Vec2, Vec3 } from '@/lib/types';
 
 const vec = (p: Vec3) => new THREE.Vector3(...p);
 
@@ -336,6 +336,29 @@ export function Ground({ size }: { size: number }) {
     <mesh receiveShadow position={[0, 0, -0.02]}>
       <circleGeometry args={[size, 64]} />
       <meshStandardMaterial color="#b9cfa4" roughness={1} />
+    </mesh>
+  );
+}
+
+/** Official aerial image on the ground. Without it (service down) the plain ground stays visible. */
+export function AerialGround({ aerial }: { aerial: Aerial }) {
+  const [map, setMap] = useState<THREE.Texture | null>(null);
+  useEffect(() => {
+    let live = true;
+    new THREE.TextureLoader().load(aerial.url, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      if (live) setMap(t);
+    });
+    return () => {
+      live = false;
+    };
+  }, [aerial.url]);
+  if (!map) return null;
+  return (
+    <mesh receiveShadow position={[0, 0, -0.01]} rotation={[0, 0, (aerial.rotation * Math.PI) / 180]}>
+      <planeGeometry args={[aerial.size, aerial.size]} />
+      <meshStandardMaterial map={map} roughness={1} />
     </mesh>
   );
 }

@@ -5,6 +5,8 @@ Everything runs in `engine/`, in 15-minute steps, for ten weather years (2014 to
 1. **Geometry.** Local frame in metres, x east, y north, z up. Each roof face has its own frame u (along the eave), v (up the slope), n.
    A module is a centre point in that frame plus rotation, orientation and tilt. The backend rebuilds the building from the inputs and
    validates every module with polygons; the browser's own check only gives instant feedback while dragging.
+   Official LoD2 models are turned from grid north to true north and corrected for the scale of the map grid. Roof pieces that form one plane
+   (under 3° and 12 cm apart) are joined, because surveys cut warped roofs into triangles. Edges shared with a neighbouring house become party walls.
 2. **Weather.** PVGIS horizontal beam and diffuse irradiance per hour, interpolated to quarter-hours through the clearness index, so the
    energy of each hour is kept.
 3. **Shading.** For four points per module the horizon formed by roof, chimneys, trees, blocks and neighbouring buildings is computed in 1°
@@ -13,7 +15,7 @@ Everything runs in `engine/`, in 15-minute steps, for ten weather years (2014 to
 4. **Irradiance and power.** Perez transposition, Martin-Ruiz reflection, Faiman module temperature, Huld efficiency model with the PVGIS
    coefficients and a constant spectral gain of 1.0167 (the mean PVGIS reports for the ten sites). Itemised losses for soiling, mismatch,
    wiring, light-induced degradation, snow and downtime, then an inverter with a part-load curve and clipping.
-5. **Demand.** Four measured households scaled to the entered consumption; opening hours for businesses; a heat pump that follows the outdoor
+5. **Demand.** Four measured households scaled to the entered consumption; opening hours or an uploaded quarter-hour meter file for businesses; a heat pump that follows the outdoor
    temperature of the same weather year; an electric car charged from the sun first or right after arrival.
 6. **Dispatch.** Sun to load, then battery, then grid. The legal export limit applies per quarter-hour. The battery never charges from the grid.
    All scenarios (weather years × households, new and aged) run at once as arrays.

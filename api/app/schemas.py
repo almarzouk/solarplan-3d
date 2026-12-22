@@ -2,10 +2,10 @@
 
 import math
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
 MAX_MODULES = 400
 MAX_KWP = 100.0
@@ -36,6 +36,22 @@ class ManualBuilding(Strict):
     pitch: float = Field(default=0, ge=0, le=75)
     azimuth: float = Field(default=180, ge=0, le=360)
     party_edges: list[Annotated[int, Field(ge=0, le=15)]] = Field(default=[], max_length=16)
+
+
+class OfficialBuildingIn(Strict):
+    """A measured building; the visitor may correct its height and the steepness of the roof."""
+
+    source: Literal["official"]
+    id: str = Field(pattern=r"^[0-9a-f]{20}$")
+    height_offset: float = Field(default=0, ge=-3, le=3)
+    pitch_factor: float = Field(default=1, ge=0.7, le=1.3)
+
+
+def _source(v: Any) -> str:
+    return (v.get("source") if isinstance(v, dict) else getattr(v, "source", None)) or "manual"
+
+
+BuildingIn = Annotated[Annotated[ManualBuilding, Tag("manual")] | Annotated[OfficialBuildingIn, Tag("official")], Discriminator(_source)]
 
 
 class RoofObstacleIn(Strict):
@@ -139,7 +155,7 @@ class DemandIn(Strict):
 class DesignPayload(Strict):
     segment: Literal["home", "business"]
     location: Location
-    building: ManualBuilding
+    building: BuildingIn
     roof_obstacles: list[RoofObstacleIn] = Field(default=[], max_length=40)
     trees: list[TreeIn] = Field(default=[], max_length=20)
     boxes: list[BoxIn] = Field(default=[], max_length=20)
@@ -163,7 +179,7 @@ class DesignPayload(Strict):
 
 
 class GeometryIn(Strict):
-    building: ManualBuilding
+    building: BuildingIn
 
 
 class FillIn(Strict):
@@ -171,6 +187,15 @@ class FillIn(Strict):
     area: AreaIn
     max_modules: int | None = Field(default=None, ge=0, le=MAX_MODULES)
     target_kwh: float | None = Field(default=None, gt=0, le=2_000_000)
+
+
+class AddressIn(Strict):
+    query: str = Field(min_length=4, max_length=120)
+
+
+class PlaceIn(Strict):
+    lat: float = Field(ge=47.2, le=55.1)
+    lon: float = Field(ge=5.8, le=15.1)
 
 
 def rounded(v: float, digits: int = 4) -> float:

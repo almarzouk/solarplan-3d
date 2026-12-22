@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import math
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from solarengine.geometry import Building, Face, GeometryError, build_manual
+from solarengine.geometry import Building, Face, GeometryError, build_manual, ring_edges
 from solarengine.layout import Module, ModuleType, RoofObstacle, Rules, usable_area, validate
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.models import CatalogItem, SetbackRule
-from app.schemas import MAX_KWP, DesignPayload, ManualBuilding
+from app.schemas import MAX_KWP, DesignPayload, ManualBuilding, OfficialBuildingIn
+
+from . import lod2
 
 DEFAULT_RULE = SetbackRule(state="", name="Standard", edge_m=0.3, obstacle_m=0.2, party_wall_m=1.25, source="", confirmed=False)
 
@@ -30,14 +35,25 @@ class Context:
     obstacles: list[RoofObstacle]
     modules: list[Module]
     neighbours: list[dict[str, Any]]
+    site: str  # identifies the surroundings of an official building; empty for a drawn one
+
+    @property
+    def neighbour_edges(self) -> np.ndarray | None:
+        """Roof edges of neighbours that rise above the lowest edge of this roof; lower ones cannot shade it."""
+        low = min(float(f.polygon[:, 2].min()) for f in self.building.faces)
+        rings = [np.array(r) for n in self.neighbours for r in n["roofs"] if max(p[2] for p in r) > low]
+        return np.concatenate([ring_edges(r) for r in rings]) if rings else None
 
 
 def geometry_error(e: GeometryError) -> AppError:
     return AppError(422, e.code, "Das Gebäude kann so nicht berechnet werden.")
 
 
-def make_building(db: Session, b: ManualBuilding) -> tuple[Building, list[dict[str, Any]]]:
+def make_building(db: Session, b: ManualBuilding | OfficialBuildingIn) -> tuple[Building, list[dict[str, Any]]]:
     try:
+        if isinstance(b, OfficialBuildingIn):
+            building, near = lod2.make_building(db, b.id, b.height_offset, b.pitch_factor)
+            return building, [{"roofs": [_ring(r) for r in n.roofs], "walls": [_ring(w) for w in n.walls]} for n in near]
         return build_manual(b.footprint, b.roof, b.eave_height, b.pitch, b.azimuth, tuple(b.party_edges)), []
     except GeometryError as e:
         raise geometry_error(e) from e
@@ -57,6 +73,10 @@ def setback(db: Session, state: str) -> SetbackRule:
 
 def context(db: Session, p: DesignPayload) -> Context:
     building, neighbours = make_building(db, p.building)
+    site = ""
+    if isinstance(p.building, OfficialBuildingIn):
+        ensure_location(db, p.building.id, p.location.lat, p.location.lon)
+        site = hashlib.sha256(json.dumps(neighbours).encode()).hexdigest()
     mt, item = module_type(db, p.module_type)
     s = setback(db, p.location.state)
     return Context(
@@ -68,7 +88,16 @@ def context(db: Session, p: DesignPayload) -> Context:
         [RoofObstacle(o.id, o.face, o.kind, o.x, o.y, o.w, o.h, o.height) for o in p.roof_obstacles],
         [Module(m.id, m.face, m.x, m.y, m.rot, m.portrait, m.tilt) for m in p.modules],
         neighbours,
+        site,
     )
+
+
+def ensure_location(db: Session, building_id: str, lat: float, lon: float) -> None:
+    """Weather and sun belong to the building; a design must not pair a building with another place."""
+    b = lod2.get(db, building_id)
+    x, y = lod2.utm(lat, lon)
+    if math.hypot(b.x - x, b.y - y) > 250:
+        raise AppError(422, "location_mismatch", "Standort und Gebäude passen nicht zusammen.")
 
 
 def violations(c: Context) -> list[dict[str, str]]:

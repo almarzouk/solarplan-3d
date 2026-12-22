@@ -23,7 +23,29 @@ export interface ManualBuilding {
   party_edges: number[];
 }
 
-export type BuildingIn = ManualBuilding;
+export interface OfficialBuilding {
+  source: 'official';
+  id: string;
+  height_offset: number;
+  pitch_factor: number;
+}
+export type BuildingIn = ManualBuilding | OfficialBuilding;
+export interface NearbyBuilding {
+  id: string;
+  footprint: Vec2[];
+  roofs: Vec2[][];
+  height: number;
+  distance: number;
+  lat: number;
+  lon: number;
+}
+/** Official aerial image; `rotation` turns it (counter-clockwise, degrees) from grid north to true north. */
+export interface Aerial {
+  url: string;
+  size: number;
+  rotation: number;
+  attribution: string;
+}
 
 export interface RoofObstacle {
   id: string;
@@ -132,6 +154,7 @@ export interface BuildingGeometry {
   footprint: Vec2[];
   height: number;
   neighbours: Neighbour[];
+  aerial?: Aerial | null;
 }
 export interface Violation {
   id: string;
@@ -248,6 +271,7 @@ export interface Result {
     engine_version: string;
     weather: { source: string; years: [number, number]; lat: number; lon: number; elevation: number };
     load_profiles: 'opsd' | 'opening_hours' | 'upload';
+    building?: { source: 'manual' | 'official'; neighbours: number; attribution?: string };
     losses: Record<string, number>;
     inverter_efficiency: number;
     module_degradation: number;

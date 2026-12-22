@@ -25,6 +25,22 @@ const EN: Record<string, string> = {
   own_account: 'You cannot lock your own account.',
   validation_failed: 'Please check your input.',
   not_found: 'This entry was not found.',
+  address_search_busy: 'The address search is busy. Please try again in a moment.',
+  address_search_down: 'The address search does not answer. Choose a place or enter coordinates.',
+  aerial_down: 'The aerial image is not available right now.',
+  unknown_building: 'This building is no longer in the official data.',
+  location_mismatch: 'Location and building do not match.',
+  meter_gone: 'The meter file is no longer stored. Please upload it again.',
+  meter_too_large: 'The file is larger than 4 MB.',
+  meter_not_csv: 'This is not a CSV file.',
+  meter_too_long: 'The file holds more than one year.',
+  meter_too_short: 'The file must hold a whole year of 15-minute values.',
+  meter_wrong_step: 'The values must be 15 minutes apart.',
+  meter_bad_line: 'A line in the file cannot be read.',
+  meter_bad_value: 'The file holds a negative or implausibly large value.',
+  meter_gaps: 'More than 5% of the values are missing.',
+  meter_empty: 'The file holds almost no consumption. Is the unit right?',
+  meter_too_much: 'The yearly usage is above 2 million kWh. Is the unit right?',
 };
 Object.assign(EN, {
   invalid_footprint: 'The outline crosses itself or is smaller than 4 m². Please move the corners.',
@@ -44,7 +60,7 @@ const DE: Record<string, string> = {
 export function errorText(e: unknown, t: T): string {
   if (e instanceof ApiError) {
     if (e.code === 'offline') return t('Der Server ist nicht erreichbar. Bitte prüfen Sie die Verbindung.', 'The server cannot be reached. Please check your connection.');
-    if (e.status < 500 || e.code === 'queue_full')
+    if (e.status < 500 || e.code in EN)
       return t(DE[e.code] ?? e.message, EN[e.code] ?? 'The building cannot be calculated like this. Please check the outline and the roof.');
   }
   return t('Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.', 'That did not work. Please try again.');

@@ -13,6 +13,9 @@ Browser ── Caddy ─┬─ /api/*  → api (FastAPI) ──┐
   never calculated twice, and a change of any of these can never return an old figure.
 - **Every result is self-contained.** It stores its input, the engine, tariff and price-list versions and all assumptions.
 
+- **Official buildings never change.** The id of a building is a hash of its content. New data adds rows; designs keep the building they were
+  made with. A design cannot pair a building with the weather of another place.
+
 ## Rules live in the backend
 
 - The browser sends module positions. Unknown fields, such as a yield or a price, are refused.

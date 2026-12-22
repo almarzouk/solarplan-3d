@@ -6,7 +6,7 @@ test('visitor models a house, places modules and gets a result', async ({ page }
   await page.getByRole('main').getByRole('link', { name: 'Dach planen' }).click();
   await page.waitForURL('/planer');
 
-  await page.getByLabel('Standort').selectOption('Heidelberg');
+  await page.getByLabel('Oder Ort wählen').selectOption('Heidelberg');
   await page.getByRole('radio', { name: 'Walm', exact: true }).check();
   await page.getByRole('radio', { name: 'Sattel', exact: true }).check();
   await page.getByLabel('Länge der Traufe').fill('12,5');

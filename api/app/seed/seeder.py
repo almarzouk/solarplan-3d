@@ -25,7 +25,7 @@ from app.services import simulations
 from . import reference
 
 log = logging.getLogger("seed")
-KEEP = {"weather_datasets", "simulation_cache", "alembic_version"}
+KEEP = {"alembic_version", "weather_datasets", "simulation_cache", "official_buildings", "geocode_cache"}
 
 FIRST = [
     "Anna",
@@ -111,7 +111,7 @@ LAST = [
     "Tietz",
     "Weiland",
 ]
-STREETS = ["Musterweg", "Beispielstraße", "Probeallee", "Sonnenhang", "Lindenprobe", "Modellgasse", "Testplatz", "Am", "Mustergarten"]
+STREETS = ["Musterweg", "Beispielstraße", "Probeallee", "Sonnenhang", "Lindenprobe", "Modellgasse", "Testplatz", "Am Probefeld", "Mustergarten"]
 # lat, lon, postcode and town, state
 PLACES = [
     (50.74, 7.10, "53111 Bonn", "NW"), (49.40, 8.68, "69115 Heidelberg", "BW"), (53.56, 10.00, "20095 Hamburg", "HH"), (52.52, 13.40, "10178 Berlin", "BE"),

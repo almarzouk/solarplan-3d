@@ -7,6 +7,8 @@ import { useI18n } from '@/lib/i18n';
 import { clearRoof, dragTag, useDesigner } from '@/lib/store';
 import type { BuildingGeometry, Design, Face, Module, Vec2 } from '@/lib/types';
 
+export const Credit = ({ text }: { text: string }) => <p className="pointer-events-none absolute bottom-1 left-2 z-10 max-w-[70%] rounded bg-white/85 px-1.5 py-0.5 text-[11px] leading-tight text-ink">{text}</p>;
+
 interface Props {
   design: Design;
   building: BuildingGeometry;
@@ -40,7 +42,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
       ) + 2,
     // Keep the frame still while something is dragged; it adapts when the number of things changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [building.footprint.length, design.trees.length, design.boxes.length, design.building.azimuth],
+    [building.footprint.length, design.trees.length, design.boxes.length, building.aerial?.url, design.building.source === 'manual' && design.building.azimuth],
   );
   const half = reach / zoom;
   const plan = (f: Face, p: Vec2): Vec2 => {
@@ -77,6 +79,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
       });
     change((s) => {
       if (d.kind === 'corner') {
+        if (s.building.source !== 'manual') return s;
         const k = Number(d.ids[0]);
         const o = d.before[0];
         return clearRoof({ ...s, building: { ...s.building, footprint: s.building.footprint.map((c, i): Vec2 => (i === k ? [round2(o.x + dx), round2(o.y + dy)] : c)) } });
@@ -96,7 +99,9 @@ export function TopView({ design, building, size, clearance, color, editOutline,
   const grab = tool === 'select';
   const step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find((s) => s > half / 4) ?? 50;
   const [cx, cy] = centre;
-  const corners = design.building.footprint;
+  const manual = design.building.source === 'manual' ? design.building : null;
+  const corners = manual?.footprint ?? [];
+  const { aerial } = building;
 
   return (
     <div className="absolute inset-0 bg-[#eef2ea]">
@@ -121,7 +126,8 @@ export function TopView({ design, building, size, clearance, color, editOutline,
           </pattern>
         </defs>
         <rect x={cx - half * 3} y={-cy - half * 3} width={half * 6} height={half * 6} fill="url(#grid)" />
-        {building.neighbours.flatMap((n, i) => n.roofs.map((r, k) => <polygon key={`${i}-${k}`} points={path(r.map((p): Vec2 => [p[0], p[1]]))} fill="#d9d9d4" stroke="#b5bab5" strokeWidth={half / 500} />))}
+        {aerial && <image href={aerial.url} x={-aerial.size / 2} y={-aerial.size / 2} width={aerial.size} height={aerial.size} transform={`rotate(${-aerial.rotation})`} preserveAspectRatio="none" />}
+        {!aerial && building.neighbours.flatMap((n, i) => n.roofs.map((r, k) => <polygon key={`${i}-${k}`} points={path(r.map((p): Vec2 => [p[0], p[1]]))} fill="#d9d9d4" stroke="#b5bab5" strokeWidth={half / 500} />))}
         {design.boxes.map((b) => (
           <g key={b.id} transform={`translate(${b.x} ${-b.y}) rotate(${-b.rot})`} style={{ cursor: grab ? 'move' : undefined }} onPointerDown={(e) => { if (!grab) return; set({ selection: { type: 'box', id: b.id } }); start(e, { kind: 'box', ids: [b.id], before: [b] }); }}>
             <rect x={-b.w / 2} y={-b.d / 2} width={b.w} height={b.d} fill={selection?.type === 'box' && selection.id === b.id ? '#ffe08a' : '#d3d9da'} stroke="#7d8b90" strokeWidth={half / 300} />
@@ -134,6 +140,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
               <polygon
                 points={path(f.polygon.map((p): Vec2 => [p[0], p[1]]))}
                 fill={f.flat ? (on ? '#e2d3b0' : '#c8ced0') : on ? '#d59a7e' : '#b67765'}
+                fillOpacity={aerial ? 0.25 : 1}
                 stroke="#fff"
                 strokeWidth={half / 250}
                 onPointerDown={(e) => {
@@ -201,11 +208,12 @@ export function TopView({ design, building, size, clearance, color, editOutline,
           </g>
         )}
         {editOutline &&
+          manual &&
           corners.map((c, i) => {
             const n = corners[(i + 1) % corners.length];
             const len = Math.hypot(n[0] - c[0], n[1] - c[1]);
             const mid: Vec2 = [(c[0] + n[0]) / 2, (c[1] + n[1]) / 2];
-            const party = design.building.party_edges.includes(i);
+            const party = manual!.party_edges.includes(i);
             return (
               <g key={i}>
                 <line x1={c[0]} y1={-c[1]} x2={n[0]} y2={-n[1]} stroke={party ? '#8a5200' : '#0a5156'} strokeWidth={half / (party ? 70 : 130)} pointerEvents="none" />
@@ -232,6 +240,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
           </text>
         </g>
       </svg>
+      {aerial && <Credit text={aerial.attribution} />}
       <div className="absolute right-3 bottom-24 grid overflow-hidden rounded-lg border border-line bg-white">
         <button type="button" className="grid size-10 cursor-pointer place-items-center hover:bg-petrol-50" aria-label={t('Vergrößern', 'Zoom in')} onClick={() => setZoom(Math.min(8, zoom * 1.35))}>
           <Plus className="size-5" aria-hidden />

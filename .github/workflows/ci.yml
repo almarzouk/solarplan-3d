@@ -133,6 +133,7 @@ jobs:
           uv sync --frozen --no-dev
           uv run --no-dev solarctl migrate
           uv run --no-dev solarctl seed
+          uv run --no-dev solarctl buildings-load bonn tests/fixtures/lod2_bonn.gml
           nohup uv run --no-dev solarctl worker > /tmp/worker.log 2>&1 &
       - name: Build frontend
         working-directory: frontend

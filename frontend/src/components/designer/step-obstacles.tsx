@@ -24,8 +24,8 @@ export function StepObstacles({ building }: { building: BuildingGeometry }) {
   const { t } = useI18n();
   const { design, change, tool, set, selection } = useDesigner();
   const name = useFaceName();
-  const south = Math.min(...design.building.footprint.map((p) => p[1]));
-  const east = Math.max(...design.building.footprint.map((p) => p[0]));
+  const south = Math.min(...building.footprint.map((p) => p[1]));
+  const east = Math.max(...building.footprint.map((p) => p[0]));
   const tools: [Tool, string, ReactNode][] = [
     ['window', t('Dachfenster', 'Roof window'), <Window key="w" />],
     ['chimney', t('Schornstein', 'Chimney'), <Chimney key="c" />],
