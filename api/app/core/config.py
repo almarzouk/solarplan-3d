@@ -33,7 +33,12 @@ class Settings(BaseSettings):
     geocoder_url: str = "https://nominatim.openstreetmap.org/search"
     geocoder_user_agent: str = "SolarPlan3D-demo"
 
-    jobs_inline: bool = False  # run simulations inside the request (tests only)
+    # Building models: "survey" fetches map tiles from the state surveys on demand; "fixture" reads samples (tests and CI, no network).
+    buildings_source: Literal["survey", "fixture"] = "survey"
+    buildings_fixture_dir: str = "tests/fixtures/lod2"
+    buildings_max_tiles: int = 5000  # about 1 MB each
+
+    jobs_inline: bool = False  # do the work of the worker inside the request (tests only)
     simulations_per_hour: int = 40
     login_rate_per_minute: int = 10
     anonymous_ttl_hours: int = 24

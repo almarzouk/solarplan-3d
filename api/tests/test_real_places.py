@@ -1,7 +1,5 @@
 import math
-import zlib
 from itertools import pairwise
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,21 +9,16 @@ from sqlalchemy import delete, select
 from app.core.db import session_scope
 from app.models import GeocodeCache, OfficialBuilding
 from app.schemas import DesignPayload
-from app.services import geocoding, layouts, lod2
+from app.services import geocoding, layouts, lod2, tiles
 
-FIXTURE = Path(__file__).parent / "fixtures" / "lod2_bonn.gml"
 HOUSE = "DENW36AL10009nrJ"
 
 
 @pytest.fixture(scope="module", autouse=True)
 def house():
-    """Five buildings of the official Bonn tile; the house in the middle has neighbours attached on two sides."""
-    with FIXTURE.open("rb") as f:
-        rows = list(lod2.parse(f))
+    """Five buildings of the official tile in Bonn; the house in the middle has neighbours attached on two sides."""
     with session_scope() as db:
-        for r in rows:
-            db.merge(OfficialBuilding(**(r | {"data": zlib.compress(r["data"].encode()), "region": "bonn", "active": True})))
-        db.commit()
+        assert tiles.prepare(db, 365_542, 5_621_985, "test") == "ready"
         b = db.scalar(select(OfficialBuilding).where(OfficialBuilding.source_id == HOUSE))
         lat, lon = lod2.latlon(b.x, b.y)
         yield {"id": b.id, "lat": lat, "lon": lon, "x": b.x, "y": b.y}
@@ -59,8 +52,8 @@ def test_true_north_matches_independent_geodesy(house) -> None:
 
 def test_pick_a_building_and_get_its_measured_roof(client, house) -> None:
     r = client.post("/api/v1/designer/buildings", json={"lat": house["lat"], "lon": house["lon"]}).json()
-    assert r["covered"] and r["items"][0]["id"] == house["id"]
-    assert "NRW" in r["attribution"]
+    assert (r["status"], r["items"][0]["id"], r["items"][0]["distance"]) == ("ready", house["id"], 0)
+    assert [s["attribution"] for s in r["sources"]] == ["Geobasis NRW, dl-de/zero-2-0"]
     g = client.post("/api/v1/designer/geometry", json={"building": official(house)["building"]}).json()
     assert sorted(round(f["pitch"], 1) for f in g["faces"]) == [13.2, 33.4]
     assert len(g["neighbours"]) == 4
@@ -100,11 +93,6 @@ def test_building_cannot_be_moved_to_another_place(client, house) -> None:
     assert client.post("/api/v1/designer/check", json=p).json()["code"] == "location_mismatch"
     p["building"]["id"] = "0" * 20
     assert client.post("/api/v1/designer/check", json=p).json()["code"] == "unknown_building"
-
-
-def test_outside_the_two_cities(client) -> None:
-    r = client.post("/api/v1/designer/buildings", json={"lat": 53.55, "lon": 9.99}).json()
-    assert r == {"covered": False, "items": [], "attribution": "", "licence_url": ""}
 
 
 def test_address_search_is_cached_and_stores_no_plain_query(client, monkeypatch) -> None:

@@ -16,6 +16,8 @@ os.environ.update(
     JOBS_INLINE="true",
     WEATHER_SOURCE="fixture",
     WEATHER_FIXTURE_DIR=str(Path(__file__).parents[2] / "engine/tests/fixtures/pvgis"),
+    BUILDINGS_SOURCE="fixture",
+    BUILDINGS_FIXTURE_DIR=str(Path(__file__).parent / "fixtures/lod2"),
     SEED_PRIVATE_PASSWORD="test-private-password",
     PUBLIC_ORIGIN="http://testserver",
     LOGIN_RATE_PER_MINUTE="10000",

@@ -110,6 +110,7 @@ jobs:
       DEMO_MODE: "true"
       NEXT_PUBLIC_DEMO_MODE: "true"
       WEATHER_SOURCE: fixture
+      BUILDINGS_SOURCE: fixture
       SEED_DESIGNS: "8"
       LOGIN_RATE_PER_MINUTE: "1000"
       SIMULATIONS_PER_HOUR: "1000"
@@ -133,7 +134,6 @@ jobs:
           uv sync --frozen --no-dev
           uv run --no-dev solarctl migrate
           uv run --no-dev solarctl seed
-          uv run --no-dev solarctl buildings-load bonn tests/fixtures/lod2_bonn.gml
           nohup uv run --no-dev solarctl worker > /tmp/worker.log 2>&1 &
       - name: Build frontend
         working-directory: frontend

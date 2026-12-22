@@ -277,7 +277,7 @@ export function Loading({ label, className }: { label?: string; className?: stri
   const { t } = useI18n();
   return (
     <div role="status" className={clsx('flex items-center justify-center gap-3 text-muted', className ?? 'py-16')}>
-      <LoaderCircle className="size-5 animate-spin" aria-hidden />
+      <LoaderCircle className="size-5 shrink-0 animate-spin" aria-hidden />
       {label ?? t('Wird geladen …', 'Loading …')}
     </div>
   );

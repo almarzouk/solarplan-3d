@@ -75,13 +75,23 @@ class WeatherDataset(WithId, Base):
     fetched_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class BuildingTile(Base):
+    """One map tile of a state survey, fetched when somebody asks for an address in it. The table is also the queue."""
+
+    __tablename__ = "building_tiles"
+    id: Mapped[str] = mapped_column(String(11), primary_key=True)  # state and lower left corner in kilometres: NI-385-5820
+    status: Mapped[str] = mapped_column(String(10))  # queued, running, done, absent (the survey has no such tile), failed
+    requested_at: Mapped[datetime]
+    loaded_at: Mapped[datetime | None]
+
+
 class OfficialBuilding(Base):
     """LoD2 model of the state survey. The id is a hash of the content, so a row never changes once a design uses it."""
 
     __tablename__ = "official_buildings"
     __table_args__ = (Index("ix_official_buildings_xy", "x", "y"),)
     id: Mapped[str] = mapped_column(String(20), primary_key=True)
-    region: Mapped[str] = mapped_column(String(20))
+    tile_id: Mapped[str] = mapped_column(ForeignKey("building_tiles.id"), index=True)
     source_id: Mapped[str] = mapped_column(String(60))
     x: Mapped[float] = mapped_column(Float)  # UTM 32N
     y: Mapped[float] = mapped_column(Float)
@@ -89,6 +99,11 @@ class OfficialBuilding(Base):
     height: Mapped[float] = mapped_column(Float)
     data: Mapped[bytes] = mapped_column(LargeBinary)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    tile: Mapped[BuildingTile] = relationship()
+
+    @property
+    def state(self) -> str:
+        return self.tile_id[:2]
 
 
 class GeocodeCache(Base):

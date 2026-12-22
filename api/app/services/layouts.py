@@ -90,7 +90,7 @@ def context(db: Session, p: DesignPayload) -> Context:
         site = hashlib.sha256(json.dumps(neighbours).encode()).hexdigest()
     mt, item = module_type(db, p.module_type)
     # The rules of the state: for a measured building we know it, whatever the browser sent.
-    state = lod2.REGIONS[lod2.get(db, p.building.id).region].state if isinstance(p.building, OfficialBuildingIn) else p.location.state
+    state = lod2.get(db, p.building.id).state if isinstance(p.building, OfficialBuildingIn) else p.location.state
     s = setback(db, state)
     return Context(
         building,

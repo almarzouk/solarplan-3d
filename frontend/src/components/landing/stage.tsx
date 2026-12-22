@@ -228,7 +228,7 @@ export function Stage({ onOver }: { onOver: (over: Over) => void }) {
 
         <div id="ablauf" ref={steps} className="scroll-mt-0">
           <Step stage={1} title={t('Haus nachbauen', 'Model your house')}>
-            <p>{t('Grundriss, Dachform, Höhe und Neigung eingeben, und das Haus steht. In Bonn und Heidelberg genügt die Adresse: Dann kommen Dachflächen, Nachbarhäuser und Luftbild aus den amtlichen Vermessungsdaten.', 'Enter outline, roof shape, height and pitch, and the house is there. In Bonn and Heidelberg an address is enough: roof areas, neighbouring houses and the aerial image then come from official survey data.')}</p>
+            <p>{t('Grundriss, Dachform, Höhe und Neigung eingeben, und das Haus steht. In NRW, Niedersachsen und Baden-Württemberg genügt die Adresse: Dach, Nachbarhäuser und Luftbild kommen dann aus amtlichen Daten.', 'Enter outline, roof shape and height, and the house is there. In North Rhine-Westphalia, Lower Saxony and Baden-Württemberg an address is enough: roof, neighbours and aerial image come from official data.')}</p>
           </Step>
           <Step stage={2} title={t('Schatten mitrechnen', 'Count the shade')}>
             <p>{t('Bäume, Nachbarhäuser, Dachfenster und Schornstein stehen dort, wo sie wirklich stehen. So fällt der Schatten Ende November um 10 Uhr, wenn die Sonne tief steht.', 'Trees, neighbouring houses, roof windows and the chimney stand where they really are. This is how the shadow falls at 10 am in late November, when the sun is low.')}</p>

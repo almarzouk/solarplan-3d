@@ -48,3 +48,26 @@ test('company uploads a meter file; a wrong file is explained', async ({ page })
   await page.waitForURL(/\/ergebnis\//);
   await expect(page.getByText('Solarstrom im Jahr')).toBeVisible({ timeout: 90_000 });
 });
+
+test('first visitor at a place waits for the survey, and hears when it does not answer', async ({ page }) => {
+  let asked = 0;
+  await page.route('**/api/v1/designer/buildings', async (r) => {
+    asked += 1;
+    if (asked < 3) await r.fulfill({ json: { status: 'loading', items: [], sources: [] } });
+    else await r.fallback();
+  });
+  const search = async () => {
+    await page.getByLabel('Adresse suchen').fill('Musterweg 7 Bonn');
+    await page.getByRole('button', { name: 'Suchen' }).click();
+    await page.getByRole('button', { name: 'Musterweg 7, 53115 Bonn' }).click();
+  };
+  await page.goto('/planer');
+  await search();
+  await expect(page.getByText('Die amtlichen Gebäudemodelle für diesen Ort werden geholt.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Gebäude 1:/ })).toBeVisible();
+  expect(asked).toBeGreaterThanOrEqual(3);
+
+  await page.route('**/api/v1/designer/buildings', (r) => r.fulfill({ json: { status: 'unavailable', items: [], sources: [] } }));
+  await search();
+  await expect(page.getByText('Die amtlichen Gebäudemodelle sind gerade nicht erreichbar')).toBeVisible();
+});

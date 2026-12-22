@@ -1,20 +1,20 @@
 """Real places: address search, official buildings around a point and aerial images. Nothing here stores who asked."""
 
-import math
 import threading
 from collections import OrderedDict
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.core.deps import limit, optional_user
+from app.core.deps import limit, optional_user, rate_key
 from app.core.errors import AppError, not_found
 from app.models import OfficialBuilding
 from app.schemas import AddressIn, PlaceIn
-from app.services import geocoding, lod2
+from app.services import geocoding, lod2, tiles
 
 router = APIRouter(prefix="/designer", tags=["sites"], dependencies=[Depends(optional_user)])
 AERIAL_M = 100.0
@@ -30,15 +30,16 @@ def address_search(body: AddressIn, db: Session = Depends(get_db)) -> dict[str, 
 
 
 @router.post("/buildings", dependencies=[Depends(limit("buildings", lambda: 60))])
-def buildings(body: PlaceIn, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Buildings around a point, to pick one from. Coordinates are metres east and north of the point."""
+def buildings(body: PlaceIn, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Buildings around a point, to pick one from. Coordinates are metres east and north of the point.
+
+    While the status is `loading`, the data of the survey is on its way and the browser asks again.
+    """
     x, y = lod2.utm(body.lat, body.lon)
-    found = lod2.around(db, x, y, lod2.SEARCH_M, 40)
-    if not found:
-        return {"covered": lod2.covered(db, x, y), "items": [], "attribution": "", "licence_url": ""}
-    region = lod2.REGIONS[found[0].region]
+    status = tiles.prepare(db, x, y, rate_key(request))
+    found = [] if status == "loading" else lod2.at(db, x, y)
     items = []
-    for b in found:
+    for away, b in found:
         s = lod2.shape(b, (x, y, b.ground))
         lat, lon = lod2.latlon(b.x, b.y)
         items.append(
@@ -47,12 +48,15 @@ def buildings(body: PlaceIn, db: Session = Depends(get_db)) -> dict[str, Any]:
                 "footprint": [[round(float(v), 2) for v in p] for p in s.footprint],
                 "roofs": [[[round(float(v), 2) for v in p[:2]] for p in r] for r in s.roofs],
                 "height": round(b.height, 1),
-                "distance": round(math.hypot(b.x - x, b.y - y), 1),
+                "distance": round(away, 1),
                 "lat": round(lat, 6),
                 "lon": round(lon, 6),
+                "state": b.state,
             }
         )
-    return {"covered": True, "items": items, "state": region.state, "attribution": region.attribution, "licence_url": region.licence_url}
+    one_each = {b.state: b for _, b in found}.values()
+    sources = [{"attribution": tiles.credit(b), "licence_url": tiles.SURVEYS[b.state].licence_url} for b in one_each]
+    return {"status": "ready" if found else status, "items": items, "sources": sources}
 
 
 def aerial_info(b: OfficialBuilding) -> dict[str, Any]:
@@ -62,7 +66,7 @@ def aerial_info(b: OfficialBuilding) -> dict[str, Any]:
         "url": f"/api/v1/designer/aerial/{b.id}",
         "size": round(AERIAL_M / k, 3),
         "rotation": round(-gamma, 4),
-        "attribution": lod2.REGIONS[b.region].attribution,
+        "attribution": tiles.SURVEYS[b.state].note(datetime.now(UTC).year),
     }
 
 
@@ -90,14 +94,14 @@ def aerial(building_id: str, db: Session = Depends(get_db)) -> Response:
 
 
 def _fetch(b: OfficialBuilding) -> bytes:
-    wms = lod2.REGIONS[b.region].wms
+    survey = tiles.SURVEYS[b.state]
     h = AERIAL_M / 2
     params: dict[str, str | int] = {
-        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": wms["layer"], "STYLES": "", "CRS": lod2.UTM,
+        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": survey.layer, "STYLES": "", "CRS": lod2.UTM,
         "BBOX": f"{b.x - h},{b.y - h},{b.x + h},{b.y + h}", "WIDTH": AERIAL_PX, "HEIGHT": AERIAL_PX, "FORMAT": "image/jpeg",
     }  # fmt: skip
     try:
-        r = httpx.get(wms["url"], params=params, timeout=12)
+        r = httpx.get(survey.wms, params=params, timeout=12)
         r.raise_for_status()
     except httpx.HTTPError as e:
         raise AppError(503, "aerial_down", "Das Luftbild ist gerade nicht verfügbar.") from e

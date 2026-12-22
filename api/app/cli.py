@@ -1,4 +1,4 @@
-"""solarctl migrate | seed | worker | buildings-extract REGION WORKDIR FILE | buildings-load REGION FILE"""
+"""solarctl migrate | seed | worker | buildings LAT LON KM"""
 
 import logging
 import sys
@@ -28,16 +28,11 @@ def main() -> None:
         from app.worker import main as run
 
         run()
-    elif cmd == "buildings-extract":
-        from app.services import lod2
-
-        region, work, out = lod2.REGIONS[sys.argv[2]], Path(sys.argv[3]), Path(sys.argv[4])
-        print(lod2.write_extract(region, work, out), "buildings")
-    elif cmd == "buildings-load":
+    elif cmd == "buildings":
         from app.core.db import session_scope
-        from app.services import lod2
+        from app.services import tiles
 
         with session_scope() as db:
-            print(lod2.load_extract(db, lod2.REGIONS[sys.argv[2]], Path(sys.argv[3])), "buildings")
+            print(tiles.queue_area(db, float(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4])), "tiles for the worker")
     else:
         sys.exit(__doc__)

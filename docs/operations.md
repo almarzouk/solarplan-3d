@@ -10,23 +10,22 @@ purpose, run `SET LOCAL app.purge = 'on'` in the same transaction first.
 3. `docker compose run --rm api solarctl migrate`, then on a demo system `docker compose run --rm api solarctl seed`
 4. `docker compose up -d`, then add `deploy/solarplan.caddy` with the real host name to the shared Caddy and reload it.
 
-Update: load the new images, migrate, `docker compose up -d`. Roll back: tag the previous image as `latest` and start again; migrations only add.
+Update: load the new images, migrate, `docker compose up -d`. Roll back: tag the previous image as `latest` and start again. Migrations only
+add, with one exception: before going back behind revision 0005, run `docker compose run --rm api alembic downgrade 0004` with the newer image.
 
-The worker calculates one design at a time, removes expired data and, in demo mode, rebuilds all demo data every night (`DEMO_RESET_TIME`,
+The worker calculates one design at a time, fetches building models, removes expired data and, in demo mode, rebuilds all demo data every night (`DEMO_RESET_TIME`,
 default 05:30 Europe/Berlin). Weather and calculated results survive the reset.
 
 ## Official buildings
 
-The extract is made once on any computer with a good connection (about 5 GB of downloads, each tile is deleted after reading) and then loaded:
+The worker fetches the map tiles (1 or 2 km) around an address from the state surveys when somebody asks for it and keeps them. After a year the next visitor
+triggers a new download: new versions are added, old ones hidden, and saved designs keep theirs. `BUILDINGS_MAX_TILES` (default 5000, about 1 MB
+each) limits the disk space; one visitor can ask for 40 new tiles an hour. To have a town ready before a presentation, queue everything within some kilometres:
 
 ```bash
-solarctl buildings-extract bonn /tmp/tiles bonn.jsonl.gz
+docker compose run --rm api solarctl buildings 52.28 7.44 4
 ```
 
-```bash
-solarctl buildings-load bonn bonn.jsonl.gz
-```
-
-Regions: `bonn`, `heidelberg` (`api/app/services/lod2.py`). Loading again adds new versions and hides old ones; saved designs keep theirs.
+The sources are listed in `api/app/services/tiles.py`. Another state needs one more entry there, if its models are CityGML in UTM zone 32.
 
 Health: `GET /api/health`. Memory limits are in the compose file; the worker needs the most (weather years as arrays).

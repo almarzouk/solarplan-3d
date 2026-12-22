@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { MapPin, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
@@ -18,11 +18,9 @@ interface Address {
   exact: boolean;
 }
 interface Nearby {
-  covered: boolean;
+  status: 'ready' | 'loading' | 'outside' | 'unavailable';
   items: NearbyBuilding[];
-  state?: string;
-  attribution: string;
-  licence_url: string;
+  sources: { attribution: string; licence_url: string }[];
 }
 
 const points = (p: Vec2[]) => p.map(([x, y]) => `${x},${-y}`).join(' ');
@@ -34,18 +32,22 @@ export function SitePicker() {
   const [query, setQuery] = useState('');
   const [address, setAddress] = useState<Address | null>(null);
   const search = useMutation({ mutationFn: (q: string) => api<{ items: Address[] }>('/designer/address-search', { body: { query: q } }) });
-  const nearby = useMutation({ mutationFn: (a: Address) => api<Nearby>('/designer/buildings', { body: { lat: a.lat, lon: a.lon } }) });
+  const nearby = useQuery({
+    queryKey: ['buildings', address?.lat, address?.lon],
+    queryFn: ({ signal }) => api<Nearby>('/designer/buildings', { body: { lat: address?.lat, lon: address?.lon }, signal }),
+    enabled: !!address,
+    // The first visitor at a place waits until the data of the survey has arrived.
+    refetchInterval: (q) => (q.state.data?.status === 'loading' ? 1500 : false),
+  });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (query.trim().length < 4) return;
     setAddress(null);
-    nearby.reset();
     search.mutate(query.trim());
   };
   const choose = (a: Address) => {
     setAddress(a);
-    nearby.mutate(a);
     change((d) => {
       const location = { lat: a.lat, lon: a.lon, label: a.label, state: a.state || d.location.state };
       // A measured building stays at its place; a new address starts with a drawn one.
@@ -59,7 +61,7 @@ export function SitePicker() {
         ...clearRoof(d),
         trees: [],
         boxes: [],
-        location: { ...d.location, lat: b.lat, lon: b.lon, label: address?.label ?? d.location.label, state: nearby.data?.state ?? d.location.state },
+        location: { ...d.location, lat: b.lat, lon: b.lon, label: address?.label ?? d.location.label, state: b.state },
         building: { source: 'official', id: b.id, height_offset: 0, pitch_factor: 1 },
       };
     });
@@ -95,10 +97,21 @@ export function SitePicker() {
             </Button>
           </p>
           {nearby.isPending && <Loading label={t('Gebäude werden gesucht …', 'Looking for buildings …')} />}
-          {nearby.error && <ErrorNotice error={nearby.error} retry={() => nearby.mutate(address)} />}
-          {nearby.data && !items.length && (
+          {nearby.error && <ErrorNotice error={nearby.error} retry={() => void nearby.refetch()} />}
+          {nearby.data?.status === 'loading' && <Loading className="py-10 text-sm" label={t('Die amtlichen Gebäudemodelle für diesen Ort werden geholt. Beim ersten Mal dauert das einige Sekunden.', 'Fetching the official building models for this place. The first time this takes a few seconds.')} />}
+          {nearby.data?.status === 'ready' && !items.length && (
+            <Notice title={t('An diesem Punkt steht im amtlichen Modell kein Gebäude', 'The official model has no building at this point')}>
+              {t('Neubauten fehlen oft noch. Prüfen Sie die Hausnummer, oder zeichnen Sie Ihr Gebäude unten selbst. Der Standort ist übernommen.', 'New buildings are often still missing. Check the house number, or draw your building yourself below. The location is set.')}
+            </Notice>
+          )}
+          {nearby.data?.status === 'outside' && (
             <Notice title={t('Hier gibt es noch kein amtliches Gebäudemodell', 'No official building model here yet')}>
-              {t('Echte Gebäude sind für Bonn und Heidelberg hinterlegt. Der Standort ist übernommen; zeichnen Sie Ihr Gebäude unten selbst.', 'Real buildings are available for Bonn and Heidelberg. The location is set; draw your building yourself below.')}
+              {t('Echte Gebäude gibt es für Nordrhein-Westfalen, Niedersachsen und Baden-Württemberg. Der Standort ist übernommen; zeichnen Sie Ihr Gebäude unten selbst.', 'Real buildings are available for North Rhine-Westphalia, Lower Saxony and Baden-Württemberg. The location is set; draw your building yourself below.')}
+            </Notice>
+          )}
+          {nearby.data?.status === 'unavailable' && (
+            <Notice tone="warn" title={t('Die amtlichen Gebäudemodelle sind gerade nicht erreichbar', 'The official building models cannot be reached right now')}>
+              {t('Versuchen Sie es in ein paar Minuten noch einmal, oder zeichnen Sie Ihr Gebäude unten selbst. Der Standort ist übernommen.', 'Try again in a few minutes, or draw your building yourself below. The location is set.')}
             </Notice>
           )}
           {items.length > 0 && (
@@ -115,12 +128,14 @@ export function SitePicker() {
                 ))}
                 <circle r={1.1} fill="#d32f2f" stroke="#fff" strokeWidth={0.4} pointerEvents="none" />
               </svg>
-              <p className="text-xs text-muted">
-                {t('Gebäudemodell', 'Building model')} LoD2:{' '}
-                <a href={nearby.data!.licence_url} target="_blank" rel="noreferrer" className="underline">
-                  {nearby.data!.attribution}
-                </a>
-              </p>
+              {nearby.data?.sources.map((s) => (
+                <p key={s.attribution} className="text-xs text-muted">
+                  {t('Gebäudemodell', 'Building model')} LoD2:{' '}
+                  <a href={s.licence_url} target="_blank" rel="noreferrer" className="underline">
+                    {s.attribution}
+                  </a>
+                </p>
+              ))}
               <OsmCredit />
             </>
           )}

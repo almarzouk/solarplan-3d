@@ -38,6 +38,7 @@ export interface NearbyBuilding {
   distance: number;
   lat: number;
   lon: number;
+  state: string;
 }
 /** Official aerial image; `rotation` turns it (counter-clockwise, degrees) from grid north to true north. */
 export interface Aerial {

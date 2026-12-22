@@ -19,7 +19,7 @@ from app.core.errors import AppError
 from app.models import CatalogItem, Design, DesignVersion, MeterUpload, PriceList, Simulation, SimulationCache, TariffVersion, User
 from app.schemas import DesignPayload
 
-from . import layouts, lod2, meters, pricing, tariffs
+from . import layouts, lod2, meters, pricing, tariffs, tiles
 
 if TYPE_CHECKING:
     from solarengine.finance import FinanceResult
@@ -207,7 +207,7 @@ def run(db: Session, sim: Simulation) -> tuple[dict[str, Any], str]:
             "module_degradation": 0.005,
             "battery": {"round_trip": 0.9025, "power_kw": battery.power_kw, "capacity_after_20_years": 0.7} if battery else None,
             "building": {"source": p.building.source, "neighbours": len(c.neighbours)} | (
-                {"attribution": lod2.REGIONS[lod2.get(db, p.building.id).region].attribution} if p.building.source == "official" else {}
+                {"attribution": tiles.credit(lod2.get(db, p.building.id))} if p.building.source == "official" else {}
             ),
             "partial_shading": "double_share",
             "maintenance_rate": MAINTENANCE_RATE,
