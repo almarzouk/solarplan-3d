@@ -226,7 +226,10 @@ def simulate(
         return [float(v) for v in np.bincount(MONTH_OF_STEP, x[:, new].mean(axis=1), 12) * DT]
 
     def typical_day(months: tuple[int, ...]) -> dict[str, list[float]]:
+        """Mean power for every quarter-hour of the local clock. The steps themselves are UTC, so summer is two hours ahead of them."""
         sel = np.isin(MONTH_OF_STEP, months)
+        quarter = np.concatenate([clock.quarter[sel] for clock in clocks])
+        count = np.bincount(quarter, minlength=STEPS_PER_DAY)
         shape = {}
         for name, x in (
             ("pv", flows.pv),
@@ -236,7 +239,9 @@ def simulate(
             ("import", flows.grid_import),
             ("export", flows.grid_export),
         ):
-            shape[name] = [round(float(v), 3) for v in x[sel][:, new].mean(axis=1).reshape(-1, STEPS_PER_DAY).mean(axis=0)]
+            # Scenarios are ordered by weather year, then household.
+            by_year = x[sel][:, new].reshape(len(x[sel]), len(clocks), len(names)).mean(axis=2)
+            shape[name] = [round(float(v), 3) for v in np.bincount(quarter, by_year.T.ravel(), STEPS_PER_DAY) / count]
         return shape
 
     result: dict[str, object] = {

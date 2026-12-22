@@ -24,6 +24,8 @@ Everything runs in `engine/`, in 15-minute steps, for ten weather years (2014 to
 
 The range in a result is the lowest and highest scenario, not a statistical confidence interval.
 
+The typical days in a result are averages per quarter-hour of German clock time, daylight saving included.
+
 ## What the gates measured
 
 Largest deviation from PVGIS over ten sites and three years: 2.2 % with the PVGIS loss figure, 2.3 % with the itemised losses, both for an

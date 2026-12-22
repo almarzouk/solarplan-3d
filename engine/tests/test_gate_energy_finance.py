@@ -133,3 +133,14 @@ def test_shading_and_export_cap_only_cost_energy(bonn) -> None:
     assert capped["curtailed_kwh"]["mean"] > 0
     assert capped["export_kwh"]["mean"] < free["export_kwh"]["mean"]
     assert sum(free["modules"].values()) == pytest.approx(free["pv_kwh"]["mean"], rel=0.001)
+
+
+def test_typical_days_run_on_the_local_clock(bonn) -> None:
+    r = simulate(house(), bonn, CASES["plain"], None, None, MONEY).result
+    t = np.arange(96) / 4 + 0.125
+    centre = {k: float(np.average(t, weights=d["pv"])) for k, d in r["typical_days"].items()}
+    # The sun stands highest over Bonn at about 13:35 in summer time and at 12:30 to 12:45 in winter.
+    assert centre["summer"] == pytest.approx(13.6, abs=0.35)
+    assert centre["winter"] == pytest.approx(12.6, abs=0.35)
+    for d in r["typical_days"].values():
+        assert np.subtract(d["load"], d["import"]) == pytest.approx(np.subtract(d["pv"], d["export"]), abs=0.003)

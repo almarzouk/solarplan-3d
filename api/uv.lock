@@ -2104,7 +2104,7 @@ wheels = [
 
 [[package]]
 name = "solarengine"
-version = "1.0.0"
+version = "1.0.1"
 source = { editable = "../engine" }
 dependencies = [
     { name = "numpy" },
