@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import (
     Boolean,
@@ -85,8 +85,11 @@ class BuildingTile(Base):
     loaded_at: Mapped[datetime | None]
 
 
+Use = Literal["home", "work", "public", "other"]
+
+
 class OfficialBuilding(Base):
-    """LoD2 model of the state survey. The id is a hash of the content, so a row never changes once a design uses it."""
+    """LoD2 model of the state survey. The id is a hash of the shape, so the shape never changes once a design uses it."""
 
     __tablename__ = "official_buildings"
     __table_args__ = (Index("ix_official_buildings_xy", "x", "y"),)
@@ -98,12 +101,21 @@ class OfficialBuilding(Base):
     ground: Mapped[float] = mapped_column(Float)  # metres above sea level
     height: Mapped[float] = mapped_column(Float)
     data: Mapped[bytes] = mapped_column(LargeBinary)
+    function: Mapped[str | None] = mapped_column(String(12))  # what it is for, in the code of the survey: 31001_2143 is a storage hall
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     tile: Mapped[BuildingTile] = relationship()
 
     @property
     def state(self) -> str:
         return self.tile_id[:2]
+
+    @property
+    def use(self) -> Use | None:
+        """What the building is for, in four groups. Carports, silos and the like have codes of their own."""
+        if self.function is None:
+            return None
+        uses: dict[str, Use] = {"31001_1": "home", "31001_2": "work", "31001_3": "public"}
+        return uses.get(self.function[:7], "other")
 
 
 class GeocodeCache(Base):

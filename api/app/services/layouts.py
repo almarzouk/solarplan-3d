@@ -71,7 +71,7 @@ def make_building(db: Session, b: ManualBuilding | OfficialBuildingIn) -> tuple[
     try:
         if isinstance(b, OfficialBuildingIn):
             building, near = lod2.make_building(db, b.id, b.height_offset, b.pitch_factor)
-            return building, [{"roofs": [_ring(r) for r in n.roofs], "walls": [_ring(w) for w in n.walls]} for n in near]
+            return building, [{"roofs": [_ring(r) for r in n.roofs], "walls": [_ring(w) for w in n.walls], "use": n.use} for n in near]
         ensure_size(abs(ring_area(b.footprint)))
         return build_manual(b.footprint, b.roof, b.eave_height, b.pitch, b.azimuth, tuple(b.party_edges)), []
     except GeometryError as e:
@@ -95,7 +95,7 @@ def context(db: Session, p: DesignPayload) -> Context:
     site = ""
     if isinstance(p.building, OfficialBuildingIn):
         ensure_location(db, p.building.id, p.location.lat, p.location.lon)
-        site = hashlib.sha256(json.dumps(neighbours).encode()).hexdigest()
+        site = hashlib.sha256(json.dumps([{"roofs": n["roofs"], "walls": n["walls"]} for n in neighbours]).encode()).hexdigest()
     mt, item = module_type(db, p.module_type)
     # The rules of the state: for a measured building we know it, whatever the browser sent.
     state = lod2.get(db, p.building.id).state if isinstance(p.building, OfficialBuildingIn) else p.location.state

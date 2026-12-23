@@ -36,6 +36,7 @@ def buildings(body: PlaceIn, request: Request, db: Session = Depends(get_db)) ->
     x, y = lod2.utm(body.lat, body.lon)
     status = tiles.prepare(db, x, y, rate_key(request))
     found = [] if status == "loading" else lod2.at(db, x, y)
+    together = lod2.premises(found, x, y)
     items = []
     for away, b in found:
         s = lod2.shape(b, (x, y, b.ground))
@@ -47,7 +48,8 @@ def buildings(body: PlaceIn, request: Request, db: Session = Depends(get_db)) ->
                 "roofs": [[[round(float(v), 2) for v in p[:2]] for p in r] for r in s.roofs],
                 "height": round(b.height, 1),
                 "distance": round(away, 1),
-                "attached": lod2.outline(b, x, y).distance(lod2.outline(found[0][1], x, y)) < lod2.TOUCH_M,  # to the nearest one
+                "attached": b.id in together,  # to the nearest one
+                "use": b.use,
                 "lat": round(lat, 6),
                 "lon": round(lon, 6),
                 "state": b.state,

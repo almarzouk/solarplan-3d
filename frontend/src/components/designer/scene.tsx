@@ -290,7 +290,7 @@ function Content({ design, building, size, color, edit, legend, bare, elevation 
   });
 
   const official = design.building.source === 'official';
-  const hall = design.segment === 'business' && isHall(ringArea(building.footprint), building.height);
+  const hall = design.segment === 'business' && isHall(ringArea(building.footprint), building.height, building.use);
   const style: Style = official && !hall ? 'official' : design.segment;
   const party = design.building.source === 'manual' ? design.building.party_edges : undefined;
 

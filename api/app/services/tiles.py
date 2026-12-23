@@ -131,9 +131,11 @@ def queue_area(db: Session, lat: float, lon: float, km: int) -> int:
     x, y = lod2.utm(lat, lon)
     steps = range(-km * 1000, km * 1000 + 1, 1000)
     names = {n for dx in steps for dy in steps for n in around(x + dx, y + dy)}
-    new = sorted(names - _known(db, names).keys())
+    known, now = _known(db, names), datetime.now(UTC)
+    waiting = {n for n, t in known.items() if t.status in ("queued", "running")}
+    new = sorted(n for n in names - waiting if n not in known or _due(known[n], now))
     if new:
-        _queue(db, new, datetime.now(UTC) - PATIENCE)  # nobody waits for these, so visitors come first
+        _queue(db, new, now - PATIENCE)  # nobody waits for these, so visitors come first
     return len(new)
 
 
@@ -207,7 +209,7 @@ def _store(db: Session, name: str, rows: list[dict[str, Any]]) -> None:
     db.execute(update(b).where(b.tile_id == name, b.active).values(active=False))
     for part in batched(rows, 500):
         stmt = insert(b).values([r | {"tile_id": name, "active": True} for r in part])
-        db.execute(stmt.on_conflict_do_update(index_elements=["id"], set_={"active": True}))
+        db.execute(stmt.on_conflict_do_update(index_elements=["id"], set_={"active": True, "function": stmt.excluded.function}))
 
 
 def _read(name: str) -> list[dict[str, Any]] | None:

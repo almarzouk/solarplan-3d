@@ -1,5 +1,5 @@
 // Small helpers for drawing and dragging. The API decides what is valid; this only gives instant feedback.
-import type { Face, Module, RoofObstacle, Vec2, Vec3 } from './types';
+import type { Face, Module, RoofObstacle, Use, Vec2, Vec3 } from './types';
 
 const rad = Math.PI / 180;
 
@@ -142,8 +142,8 @@ export const round2 = (v: number) => Math.round(v * 100) / 100;
 
 export const ringArea = (p: Vec2[]) => Math.abs(p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0)) / 2;
 
-/** The survey does not say what a building is for. A wide and low one is most likely a hall. Square metres and metres. */
-export const isHall = (area: number, height: number) => area > 400 && height < 15;
+/** A low building for work of more than 200 m² is a hall. Where the survey does not say what a building is for, only a wide one counts. */
+export const isHall = (area: number, height: number, use?: Use | null) => height < 15 && (use ? use === 'work' && area > 200 : area > 400);
 
 /** Length along the eave and width of a rectangle, or null for other shapes. */
 export function rectangleSize(p: Vec2[]): [number, number] | null {

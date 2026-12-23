@@ -86,15 +86,22 @@ test('a link with an address opens the planner at that building', async ({ page 
 });
 
 test('the link for a company takes the hall and not the small office in front of it', async ({ page }) => {
+  let use: string | null = 'home';
   await page.route('**/api/v1/designer/buildings', async (r) => {
     const response = await r.fetch();
     const body = await response.json();
     expect(body.items[1].attached).toBe(true);
-    body.items[1] = { ...body.items[1], height: 8, footprint: [[8, -20], [38, -20], [38, 10], [8, 10]] }; // the sample has no hall
+    body.items[1] = { ...body.items[1], use, height: 8, footprint: [[8, -10], [23, -10], [23, 10], [8, 10]] }; // the sample has no hall
     await r.fulfill({ response, json: body });
   });
-  await page.goto('/planer?gebaeude=halle#adresse=Musterweg%207,%2053115%20Bonn');
-  await expect(page.getByRole('button', { name: /^Gebäude 2:/ })).toHaveAttribute('aria-pressed', 'true');
+  const link = '/planer?gebaeude=halle#adresse=Musterweg%207,%2053115%20Bonn';
+  await page.goto(link);
+  await expect(page.getByRole('button', { name: /^Gebäude 1:/ })).toHaveAttribute('aria-pressed', 'true'); // people live next door
+  for (use of ['work', null]) {
+    await page.goto('/');
+    await page.goto(link);
+    await expect(page.getByRole('button', { name: /^Gebäude 2:/ })).toHaveAttribute('aria-pressed', 'true');
+  }
   // A home is the building at the address itself, also when the link is opened in the planner that is already there.
   await page.getByRole('radio', { name: 'Wohnhaus', exact: true }).check();
   await page.goto('/planer#adresse=Musterweg%207,%2053115%20Bonn');

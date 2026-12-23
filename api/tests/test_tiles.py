@@ -204,7 +204,7 @@ def test_visitors_and_disk_have_limits(client, worker, monkeypatch) -> None:
         assert db.scalar(select(func.count()).select_from(BuildingTile)) == 3
 
 
-def add_flat(key: str, x: float, length: int, width: int, height: int = 8) -> str:
+def add_flat(key: str, x: float, length: int, width: int, height: int = 8, function: str | None = None) -> str:
     """A flat building in the middle of a Bonn tile; the numbers are metres."""
     ring = [k * 500 for k in (-length, -width, length, -width, length, width, -length, width)]
     roof = [v for i in range(0, 8, 2) for v in (ring[i], ring[i + 1], height * 1000)]
@@ -213,7 +213,9 @@ def add_flat(key: str, x: float, length: int, width: int, height: int = 8) -> st
         now = datetime.now(UTC)
         db.merge(BuildingTile(id="NW-365-5621", status="done", requested_at=now, loaded_at=now))
         db.flush()
-        db.add(OfficialBuilding(id=key * 20, tile_id="NW-365-5621", source_id=key, x=x, y=5_621_500.0, ground=50, height=height, data=data))
+        row = OfficialBuilding(id=key * 20, tile_id="NW-365-5621", source_id=key, x=x, y=5_621_500.0, ground=50, height=height, data=data)
+        row.function = function
+        db.add(row)
     return key * 20
 
 
@@ -239,6 +241,44 @@ def test_the_hall_behind_the_office_is_known(client) -> None:
     office, hall, other = ask(client, 365_586)["items"]
     assert [round(b["distance"]) for b in (office, hall, other)] == [0, 6, 9]
     assert [b["attached"] for b in (office, hall, other)] == [True, True, False]
+
+
+def test_buildings_for_work_belong_together(client) -> None:
+    """Office, passage, hall and the home at its other end, wall to wall in one line. A home leans against the hall but does not lead any further."""
+    work, home = "31001_2000", "31001_1000"
+    row = [("a", 365_500, 20, work), ("b", 365_515, 10, work), ("c", 365_540, 40, work), ("d", 365_565, 10, home), ("e", 365_580, 20, work)]
+    for key, x, length, function in row:
+        add_flat(key, x, length, 20, function=function)
+    items = sorted(ask(client, 365_500)["items"], key=lambda b: b["distance"])
+    assert [(b["use"], b["attached"]) for b in items] == [("work", True)] * 3
+    items = sorted(ask(client, 365_530)["items"], key=lambda b: b["footprint"][0][0])
+    assert [(b["id"][0], b["use"], b["attached"]) for b in items] == [
+        ("a", "work", True), ("b", "work", True), ("c", "work", True), ("d", "home", True), ("e", "work", False),
+    ]  # fmt: skip
+
+
+def test_the_survey_says_what_a_building_is_for(client, worker) -> None:
+    def visit(x: float, y: float) -> list[dict]:
+        ask(client, x, y)
+        while worker():
+            pass
+        return ask(client, x, y)["items"]
+
+    def uses(items: list[dict]) -> list[str]:
+        return sorted(b["use"] or "?" for b in items)
+
+    assert uses(visit(385_684.7, 5_820_488)) == ["home"] * 3 + ["work"] * 2
+    items = visit(365_542, 5_621_985)
+    assert uses(items) == ["home"] * 4 + ["work"]
+    g = client.post("/api/v1/designer/geometry", json={"building": {"source": "official", "id": items[0]["id"]}}).json()
+    assert g["use"] == items[0]["use"] and {n["use"] for n in g["neighbours"]} == {"home", "work"}
+
+    # Read before the column existed: the buildings stay the same ones, and the next download adds what they are for.
+    with session_scope() as db:
+        db.execute(update(OfficialBuilding).values(function=None))
+    older(tiles.RENEW + timedelta(days=1))
+    assert uses(ask(client, 365_542, 5_621_985)["items"]) == ["?"] * 5
+    assert visit(365_542, 5_621_985) == items
 
 
 def test_filling_a_very_large_hall(client) -> None:

@@ -27,7 +27,7 @@ interface Nearby {
 }
 
 const points = (p: Vec2[]) => p.map(([x, y]) => `${x},${-y}`).join(' ');
-const hall = (b: NearbyBuilding) => isHall(ringArea(b.footprint), b.height);
+const area = (b: NearbyBuilding) => ringArea(b.footprint);
 
 /** Find the own house: address, then a click on the official building model where one is available. */
 export function SitePicker() {
@@ -98,9 +98,9 @@ export function SitePicker() {
     return () => window.removeEventListener('hashchange', follow);
   }, []);
   const nearest = address?.linked ? items.find((b) => b.distance < 5) : undefined;
-  // The address of a company often lies on a small office or porch that leans against the hall.
-  const halls = address?.linked === 'business' && nearest && !hall(nearest) ? items.filter((b) => b.attached && hall(b)).sort((a, b) => ringArea(b.footprint) - ringArea(a.footprint)) : [];
-  const own = halls[0] ?? nearest;
+  // The address of a company often lies on a small office or porch in front of the hall. The link says that people work here, if the survey does not.
+  const halls = address?.linked === 'business' && nearest && area(nearest) < 400 ? items.filter((b) => b.attached && area(b) > area(nearest) && isHall(area(b), b.height, b.use ?? 'work')) : [];
+  const own = halls.sort((a, b) => area(b) - area(a))[0] ?? nearest;
   const takeOwn = useEffectEvent(() => own && pick(own));
   useEffect(() => void takeOwn(), [own?.id]);
   // The map shows 92 m, or a large hall at the address from corner to corner.

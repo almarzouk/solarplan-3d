@@ -395,7 +395,7 @@ function merged<K extends string>(parts: Record<K, THREE.BufferGeometry[]>): Par
 type Surround = 'tiled' | 'metal' | 'flat' | 'plaster' | 'panels';
 const slope = (up: number) => (Math.acos(Math.min(1, Math.abs(up))) * 180) / Math.PI;
 
-/** The surroundings, joined by surface. The survey knows shapes but no materials; a wide and low building with gentle roofs is most likely a hall. */
+/** The surroundings, joined by surface. The survey knows no materials: halls get cladding, and gentle roofs are sheet metal unless people live below them. */
 export function neighbourMeshes(b: BuildingGeometry): Partial<Record<Surround, THREE.BufferGeometry>> {
   const parts: Record<Surround, THREE.BufferGeometry[]> = { tiled: [], metal: [], flat: [], plaster: [], panels: [] };
   const plane = (poly: Vec3[]) => {
@@ -413,8 +413,9 @@ export function neighbourMeshes(b: BuildingGeometry): Partial<Record<Surround, T
     const roofs = x.roofs.map(plane);
     const plan = (all: typeof roofs) => all.reduce((sum, r) => sum + r.plan, 0);
     const heights = [...x.roofs, ...x.walls].flatMap((r) => r.map((p) => p[2]));
-    const hall = isHall(plan(roofs), Math.max(...heights) - Math.min(...heights)) && plan(roofs.filter((r) => r.pitch < GENTLE)) > plan(roofs) * 0.7;
-    for (const r of roofs) parts[r.pitch < 9 ? 'flat' : hall && r.pitch < GENTLE ? 'metal' : 'tiled'].push(r.mesh);
+    const hall = isHall(plan(roofs), Math.max(...heights) - Math.min(...heights), x.use) && plan(roofs.filter((r) => r.pitch < GENTLE)) > plan(roofs) * 0.7;
+    const metal = x.use ? x.use !== 'home' : hall;
+    for (const r of roofs) parts[r.pitch < 9 ? 'flat' : metal && r.pitch < GENTLE ? 'metal' : 'tiled'].push(r.mesh);
     parts[hall ? 'panels' : 'plaster'].push(...x.walls.map((w) => plane(w).mesh));
   }
   return merged(parts);
