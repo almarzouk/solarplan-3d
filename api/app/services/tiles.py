@@ -39,8 +39,6 @@ MAX_WAITING = 60
 PER_VISITOR = 40  # new tiles in an hour
 MAX_BYTES = 500_000_000
 MAX_SECONDS = 90
-AERIAL_M = 100.0
-AERIAL_PX = 1024
 
 
 @dataclass(frozen=True)
@@ -259,12 +257,17 @@ def _gml(file: IO[bytes], url: str) -> Iterator[IO[bytes]]:
 # ---------------------------------------------------------------- aerial images, and whether the sources still answer
 
 
-def aerial(survey: Survey, x: float, y: float) -> bytes:
-    """Image of 100 by 100 m around a point (UTM metres), grid north on top."""
-    h = AERIAL_M / 2
+def aerial_size(b: OfficialBuilding) -> int:
+    """Edge of the image in metres: a house with its street, or a hall with the ground around it."""
+    return min(400, max(100, 20 * math.ceil((2 * lod2.reach(b) + 50) / 20)))
+
+
+def aerial(survey: Survey, x: float, y: float, size: int = 100) -> bytes:
+    """Square image around a point (UTM metres), grid north on top."""
+    h, px = size / 2, 1024 if size <= 200 else 2048
     params: dict[str, str | int] = {
         "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": survey.layer, "STYLES": "", "CRS": lod2.UTM,
-        "BBOX": f"{x - h},{y - h},{x + h},{y + h}", "WIDTH": AERIAL_PX, "HEIGHT": AERIAL_PX, "FORMAT": "image/jpeg",
+        "BBOX": f"{x - h},{y - h},{x + h},{y + h}", "WIDTH": px, "HEIGHT": px, "FORMAT": "image/jpeg",
     }  # fmt: skip
     r = httpx.get(survey.wms, params=params, timeout=12)
     r.raise_for_status()

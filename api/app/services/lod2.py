@@ -16,9 +16,11 @@ from typing import IO, Any
 
 import numpy as np
 from pyproj import Proj, Transformer
+from shapely import get_coordinates
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import unary_union
-from solarengine.geometry import Building, build_from_surfaces, ring_edges
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import split, unary_union
+from solarengine.geometry import WALL_BELOW, Building, build_from_surfaces, newell, ring_edges
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -30,23 +32,61 @@ BLDG = "{http://www.opengis.net/citygml/building/1.0}"
 GML = "{http://www.opengis.net/gml}"
 SEARCH_M = 45.0
 HALF_M = 100.0  # from the middle of the largest hall to its corner
-NEIGHBOUR_M = 60.0
+NEIGHBOUR_M = 60.0  # from wall to wall
 MAX_NEIGHBOURS = 40
 
 
 # ---------------------------------------------------------------- reading the official files
 
 
-def _rings(surface: Any) -> Iterator[tuple[np.ndarray, bool]]:
+def _rings(surface: Any) -> Iterator[tuple[np.ndarray, list[np.ndarray]]]:
+    """Outline and openings of every polygon."""
     for poly in surface.iter(f"{GML}Polygon"):
-        pos = poly.find(f"{GML}exterior/{GML}LinearRing/{GML}posList")
-        if pos is None or not pos.text:
+        outer, holes = (
+            [r for pos in poly.iterfind(f"{GML}{part}/{GML}LinearRing/{GML}posList") if len(r := _points(pos.text or "")) >= 3]
+            for part in ("exterior", "interior")
+        )
+        if outer:
+            yield outer[0], holes
+
+
+def _points(text: str) -> np.ndarray:
+    p = np.array(text.split(), float).reshape(-1, 3)
+    if len(p) > 1 and np.allclose(p[0], p[-1], atol=1e-4):
+        p = p[:-1]
+    return p[[i for i in range(len(p)) if np.linalg.norm(p[i] - p[i - 1]) > 1e-3]]
+
+
+def _pieces(ring: np.ndarray, holes: list[np.ndarray]) -> list[np.ndarray]:
+    """A roof around a courtyard as pieces without an opening: it is cut through the middle of the courtyard.
+
+    Lower Saxony writes the opening into the outline itself, there and back along the same line.
+    """
+    plan = Polygon(ring[:, :2], [h[:, :2] for h in holes])
+    a = newell(ring)
+    if (plan.is_valid and not holes) or abs(a[2]) < WALL_BELOW * np.linalg.norm(a):
+        return [ring]
+    todo, out = _polygons(plan.buffer(0)), []
+    area = abs(a[2]) - sum(Polygon(h[:, :2]).area for h in holes)
+    if abs(sum(p.area for p in todo) - area) > 0.02 * area:
+        return [ring]  # crosses itself, the engine leaves it out
+    middle, slope = ring.mean(axis=0), -a[:2] / a[2]
+    while todo:
+        p = todo.pop()
+        if not p.interiors:
+            xy = np.asarray(p.exterior.coords)[:-1]
+            out.append(np.column_stack([xy, middle[2] + (xy - middle[:2]) @ slope]))
             continue
-        p = np.array(pos.text.split(), float).reshape(-1, 3)
-        if len(p) > 1 and np.allclose(p[0], p[-1], atol=1e-4):
-            p = p[:-1]
-        keep = [i for i in range(len(p)) if np.linalg.norm(p[i] - p[i - 1]) > 1e-3]
-        yield p[keep], poly.find(f"{GML}interior") is not None
+        hole = max((Polygon(h) for h in p.interiors), key=lambda h: h.area)
+        box = np.asarray(hole.minimum_rotated_rectangle.exterior.coords)
+        side = max(box[1] - box[0], box[2] - box[1], key=np.linalg.norm)
+        c, far = np.array(hole.centroid.coords[0]), side / np.linalg.norm(side) * 2 * p.length
+        todo += _polygons(split(p, LineString([c - far, c + far])))
+    return out
+
+
+def _polygons(geom: Any) -> list[Polygon]:
+    return [g for g in getattr(geom, "geoms", [geom]) if isinstance(g, Polygon) and g.area > 0.05]
 
 
 def parse(stream: IO[bytes]) -> Iterator[dict[str, Any]]:
@@ -68,11 +108,8 @@ def _building(el: Any) -> dict[str, Any] | None:
     surfaces: dict[str, list[np.ndarray]] = {"RoofSurface": [], "WallSurface": [], "GroundSurface": []}
     for kind, out in surfaces.items():
         for s in el.iter(f"{BLDG}{kind}"):
-            for ring, holed in _rings(s):
-                if kind == "RoofSurface" and holed:
-                    return None  # a roof around a hole cannot be described as one outline
-                if len(ring) >= 3:
-                    out.append(ring)
+            for ring, holes in _rings(s):
+                out += _pieces(ring, holes) if kind == "RoofSurface" else [ring]
     roofs, ground = surfaces["RoofSurface"], surfaces["GroundSurface"]
     if not roofs or not ground:
         return None
@@ -173,21 +210,35 @@ def shape(b: OfficialBuilding, origin: tuple[float, float, float] | None = None)
     return Shape([ring(r) for r in d["r"]], [ring(w) for w in d["w"]], foot)
 
 
-def around(db: Session, x: float, y: float, radius: float, limit: int) -> list[OfficialBuilding]:
+def around(db: Session, x: float, y: float, radius: float) -> list[OfficialBuilding]:
     o = OfficialBuilding
     rows = db.scalars(select(o).where(o.active, o.x.between(x - radius, x + radius), o.y.between(y - radius, y + radius)))
-    return sorted(rows, key=lambda b: math.hypot(b.x - x, b.y - y))[:limit]
+    return sorted(rows, key=lambda b: math.hypot(b.x - x, b.y - y))
 
 
 def at(db: Session, x: float, y: float, limit: int = 40) -> list[tuple[float, OfficialBuilding]]:
-    """Buildings whose outline is within 45 m of a point, nearest first. A hall counts from its wall, not from its middle."""
-    out = []
-    for b in around(db, x, y, SEARCH_M + HALF_M, 2000):
-        foot = np.array(json.loads(zlib.decompress(b.data))["f"], float).reshape(-1, 2) / 1000 + (b.x - x, b.y - y)
-        away = Polygon(foot).distance(Point(0, 0))
-        if away <= SEARCH_M:
-            out.append((away, b))
-    return sorted(out, key=lambda t: t[0])[:limit]
+    """Buildings within 45 m of a point, nearest first."""
+    return _near(db, x, y, Point(0, 0), SEARCH_M)[:limit]
+
+
+def _near(db: Session, x: float, y: float, place: BaseGeometry, within: float) -> list[tuple[float, OfficialBuilding]]:
+    """Buildings by their distance from a place around (x, y). A hall counts from its wall, not from its middle."""
+    found = [(outline(b, x, y).distance(place), b) for b in around(db, x, y, within + _reach(place) + HALF_M)]
+    return sorted((t for t in found if t[0] <= within), key=lambda t: t[0])
+
+
+def outline(b: OfficialBuilding, x: float, y: float) -> Polygon:
+    """Outline in grid metres around a point."""
+    return Polygon(np.array(json.loads(zlib.decompress(b.data))["f"], float).reshape(-1, 2) / 1000 + (b.x - x, b.y - y))
+
+
+def reach(b: OfficialBuilding) -> float:
+    """From the middle of a building to its farthest corner."""
+    return _reach(outline(b, b.x, b.y))
+
+
+def _reach(place: BaseGeometry) -> float:
+    return float(np.hypot(*get_coordinates(place).T).max())
 
 
 def get(db: Session, building_id: str) -> OfficialBuilding:
@@ -216,8 +267,8 @@ def party_edges(footprint: np.ndarray, others: list[np.ndarray]) -> tuple[int, .
 def make_building(db: Session, building_id: str, height_offset: float, pitch_factor: float) -> tuple[Building, list[Shape]]:
     b = get(db, building_id)
     own = shape(b)
-    others = [n for n in around(db, b.x, b.y, NEIGHBOUR_M, MAX_NEIGHBOURS + 1) if n.id != b.id]
-    near = [shape(n, (b.x, b.y, b.ground)) for n in others]
+    others = [n for _, n in _near(db, b.x, b.y, outline(b, b.x, b.y), NEIGHBOUR_M) if n.id != b.id]
+    near = [shape(n, (b.x, b.y, b.ground)) for n in others[:MAX_NEIGHBOURS]]
     built = build_from_surfaces(
         [r.tolist() for r in own.roofs], [w.tolist() for w in own.walls], [(float(p[0]), float(p[1])) for p in own.footprint],
         height_offset, pitch_factor,

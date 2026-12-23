@@ -62,7 +62,7 @@ def aerial_info(b: OfficialBuilding) -> dict[str, Any]:
     gamma, k = lod2.grid_factors(b.x, b.y)
     return {
         "url": f"/api/v1/designer/aerial/{b.id}",
-        "size": round(tiles.AERIAL_M / k, 3),
+        "size": round(tiles.aerial_size(b) / k, 3),
         "rotation": round(-gamma, 4),
         "attribution": tiles.SURVEYS[b.state].note(datetime.now(UTC).year),
     }
@@ -93,6 +93,6 @@ def aerial(building_id: str, db: Session = Depends(get_db)) -> Response:
 
 def _fetch(b: OfficialBuilding) -> bytes:
     try:
-        return tiles.aerial(tiles.SURVEYS[b.state], b.x, b.y)
+        return tiles.aerial(tiles.SURVEYS[b.state], b.x, b.y, tiles.aerial_size(b))
     except (httpx.HTTPError, ValueError) as e:
         raise AppError(503, "aerial_down", "Das Luftbild ist gerade nicht verfügbar.") from e
