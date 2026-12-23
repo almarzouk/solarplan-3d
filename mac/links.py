@@ -1,6 +1,7 @@
 """Run in the api image: python - < links.py . Which building does the link for a company open at every address, and how large is its roof?
-Same steps as the page: exact address, buildings around it, the one within 5 m, or the largest hall that touches it."""
-import sys, time
+Same steps as the page: exact address, buildings around it, the one within 5 m, or the largest hall on the same premises if that one is small."""
+import time
+from collections import Counter
 from shapely.geometry import Polygon
 from sqlalchemy import func, select
 from app.core.db import session_scope
@@ -48,14 +49,18 @@ for i in range(1, len(ADDRESSES) + 1):
             out.append(f"{i}:-" + (f":{near[0][0]:.0f}" if near else ""))
             continue
         size = lambda b: Polygon(lod2.shape(b, (x, y, b.ground)).footprint).area
-        hall = lambda b: size(b) > 400 and b.height < 15
-        first = near[0][1]
-        behind = [] if hall(first) else [b for _, b in near[1:] if lod2.outline(b, x, y).distance(lod2.outline(first, x, y)) < lod2.TOUCH_M and hall(b)]
+        first, together = near[0][1], lod2.premises(near, x, y)
+        hall = lambda b: b.height < 15 and size(b) > 200 and (b.use or "work") == "work"
+        behind = [b for _, b in near if b.id in together and size(b) > size(first) and hall(b)] if size(first) < 400 else []
         b = max(behind, key=size) if behind else first
         try:
             g, _ = lod2.make_building(db, b.id, 0, 1)
             roof = f"{sum(f.area for f in g.faces):.0f}:{max(f.pitch for f in g.faces):.0f}"
         except GeometryError as e:
             roof = e.code
-        out.append(f"{i}:{'H' if behind else 'h' if hall(first) else 'b'}:{size(first):.0f}:{size(b):.0f}:{b.height:.0f}:{roof}")
+        out.append(f"{i}:{'H' if behind else 'h' if hall(first) else 'b'}:{first.use or '?'}:{b.use or '?'}:{size(first):.0f}:{size(b):.0f}:{b.height:.0f}:{roof}")
 print("RESULT " + " ".join(out))
+
+with session_scope() as db:
+    count = Counter(f"{t.id[:2]}:{t.status}" for t in db.scalars(select(BuildingTile)))
+print("TILES", *(f"{k}:{n}" for k, n in sorted(count.items())))
