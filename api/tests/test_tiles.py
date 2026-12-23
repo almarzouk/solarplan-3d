@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, select, update
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.models import BuildingTile, OfficialBuilding
+from app.seed import seeder
 from app.services import lod2, tiles
 
 SAMPLES = Path(__file__).parent / "fixtures" / "lod2"
@@ -157,6 +158,15 @@ def test_new_version_after_a_year_leaves_saved_designs_alone(client, worker, mon
     assert len(new) == 5 and not {b["id"] for b in new} & {b["id"] for b in old}
     g = client.post("/api/v1/designer/geometry", json={"building": {"source": "official", "id": old[0]["id"]}})
     assert g.status_code == 200
+
+
+def test_the_nightly_reset_keeps_the_buildings(client, monkeypatch) -> None:
+    monkeypatch.setattr(seeder, "add_designs", lambda db, people: None)
+    monkeypatch.setattr(seeder, "add_orders", lambda db, people: None)
+    before = ask(client, 365_542, 5_621_985)["items"]
+    seeder.reset()
+    assert stored()["NW-365-5621"] == "done"
+    assert len(before) == 5 and ask(client, 365_542, 5_621_985)["items"] == before
 
 
 def test_failed_renewal_keeps_the_old_buildings_and_is_tried_again_soon(client, worker, monkeypatch) -> None:

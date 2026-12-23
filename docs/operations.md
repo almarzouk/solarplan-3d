@@ -14,7 +14,7 @@ Update: load the new images, migrate, `docker compose up -d`. Roll back: tag the
 add, with one exception: before going back behind revision 0005, run `docker compose run --rm api alembic downgrade 0004` with the newer image.
 
 The worker calculates one design at a time, fetches building models, removes expired data and, in demo mode, rebuilds all demo data every night (`DEMO_RESET_TIME`,
-default 05:30 Europe/Berlin). Weather and calculated results survive the reset.
+default 05:30 Europe/Berlin). Weather, calculated results and the official buildings survive the reset.
 
 ## Official buildings
 
