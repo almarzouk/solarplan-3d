@@ -19,5 +19,5 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen --no-dev
         working-directory: api
-      - run: uv run --no-dev python probe/same.py
+      - run: uv run --no-dev python probe/left.py
         working-directory: api
