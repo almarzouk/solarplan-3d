@@ -1,0 +1,23 @@
+name: Survey samples
+
+on:
+  push:
+    branches: [probe]
+
+permissions:
+  contents: read
+
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      DATABASE_URL: postgresql+psycopg://unused@localhost/unused
+      PYTHONPATH: .:probe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen --no-dev
+        working-directory: api
+      - run: uv run --no-dev python probe/district.py
+        working-directory: api
