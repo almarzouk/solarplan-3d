@@ -36,6 +36,8 @@ export interface NearbyBuilding {
   roofs: Vec2[][];
   height: number;
   distance: number;
+  /** Touches the nearest building, the first of the list. */
+  attached: boolean;
   lat: number;
   lon: number;
   state: string;

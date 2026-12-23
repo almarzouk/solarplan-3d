@@ -142,6 +142,9 @@ export const round2 = (v: number) => Math.round(v * 100) / 100;
 
 export const ringArea = (p: Vec2[]) => Math.abs(p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0)) / 2;
 
+/** The survey does not say what a building is for. A wide and low one is most likely a hall. Square metres and metres. */
+export const isHall = (area: number, height: number) => area > 400 && height < 15;
+
 /** Length along the eave and width of a rectangle, or null for other shapes. */
 export function rectangleSize(p: Vec2[]): [number, number] | null {
   if (p.length !== 4) return null;

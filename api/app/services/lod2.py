@@ -252,9 +252,12 @@ def get(db: Session, building_id: str) -> OfficialBuilding:
     return b
 
 
+TOUCH_M = 0.25  # neighbouring walls differ by some centimetres in the survey
+
+
 def party_edges(footprint: np.ndarray, others: list[np.ndarray]) -> tuple[int, ...]:
-    """Edges where another building touches: at least a third of the edge lies within 25 cm of it."""
-    near = [p for p in (Polygon(o).buffer(0) for o in others) if p.distance(Polygon(footprint).buffer(0)) < 0.25]
+    """Edges where another building touches: at least a third of the edge lies close to it."""
+    near = [p for p in (Polygon(o).buffer(0) for o in others) if p.distance(Polygon(footprint).buffer(0)) < TOUCH_M]
     if not near:
         return ()
     out = []
@@ -263,7 +266,7 @@ def party_edges(footprint: np.ndarray, others: list[np.ndarray]) -> tuple[int, .
         if line.length < 0.5:
             continue
         pts = [Point(line.interpolate(t, normalized=True)) for t in np.linspace(0.05, 0.95, 19)]
-        if sum(any(p.distance(q) < 0.25 for p in near) for q in pts) >= 7:
+        if sum(any(p.distance(q) < TOUCH_M for p in near) for q in pts) >= 7:
             out.append(i)
     return tuple(out)
 

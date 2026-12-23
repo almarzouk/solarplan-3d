@@ -234,6 +234,13 @@ def test_a_hall_has_neighbours_and_a_larger_picture(client) -> None:
     assert len(ask(client, 365_500)["items"]) == 2  # the map reaches to the corners of the hall and shows what stands there
 
 
+def test_the_hall_behind_the_office_is_known(client) -> None:
+    add_flat("a", 365_500, 160, 60), add_flat("b", 365_585, 10, 8), add_flat("c", 365_600, 10, 8)
+    office, hall, other = ask(client, 365_586)["items"]
+    assert [round(b["distance"]) for b in (office, hall, other)] == [0, 6, 9]
+    assert [b["attached"] for b in (office, hall, other)] == [True, True, False]
+
+
 def test_filling_a_very_large_hall(client) -> None:
     def fill(key: str, **area) -> dict:
         lat, lon = lod2.latlon(365_500, 5_621_500)

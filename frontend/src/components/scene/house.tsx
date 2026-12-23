@@ -6,7 +6,7 @@ import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { toXyz } from '@/lib/geometry';
 import type { Box, BuildingGeometry, Face, RoofObstacle, Vec2, Vec3 } from '@/lib/types';
-import { boxGeometry, buildMeshes, neighbourMeshes, plate, type BuildingMeshes, type Style } from './building';
+import { boxGeometry, buildMeshes, GENTLE, neighbourMeshes, plate, type BuildingMeshes, type Style } from './building';
 import { bricks, cladding, plaster, room, sheeting, stripes, tiles, type Surface } from './textures';
 
 const vec = (p: Vec3) => new THREE.Vector3(...p);
@@ -63,13 +63,13 @@ export function House({ building, party, style, elevation = 45, finish, selected
         </mesh>
       )}
       {roofs.map(({ face, surface }) => {
-        const metal = face.flat || (style === 'business' && face.pitch < 22) || face.pitch < 9;
+        const metal = face.flat || (style === 'business' && face.pitch < GENTLE) || face.pitch < 9;
         const cover = !metal ? tiles() : face.flat ? sheeting() : cladding();
         const selected = face.id === selectedFace;
         return (
           <group key={face.id}>
             <mesh geometry={surface} castShadow receiveShadow raycast={ignore}>
-              <meshStandardMaterial key={`${metal}${face.flat}`} {...cover} color={face.flat ? look.flat : (finish?.roof ?? look.roof)} emissive={selected ? HIGHLIGHT : '#000000'} emissiveIntensity={selected ? 0.2 : 0} roughness={metal ? 0.7 : 0.82} metalness={metal && !face.flat ? 0.25 : 0} shadowSide={THREE.DoubleSide} />
+              <meshStandardMaterial key={`${metal}${face.flat}`} {...cover} color={face.flat ? look.flat : (finish?.roof ?? (metal ? LOOK.business.roof : look.roof))} emissive={selected ? HIGHLIGHT : '#000000'} emissiveIntensity={selected ? 0.2 : 0} roughness={metal ? 0.7 : 0.82} metalness={metal && !face.flat ? 0.25 : 0} shadowSide={THREE.DoubleSide} />
             </mesh>
             {onFace && <Target face={face} onClick={(e) => onFace(face, e)} />}
           </group>
@@ -103,20 +103,22 @@ function Part({ geometry, shadow, ...material }: { geometry?: THREE.BufferGeomet
 
 /** Real buildings around an official one: plain, so the own house stays the subject. */
 export function Neighbours({ building }: { building: BuildingGeometry }) {
-  const { roof, wall } = useMemo(() => neighbourMeshes(building), [building]);
-  return (
-    <>
-      {roof && (
-        <mesh geometry={roof} castShadow receiveShadow raycast={ignore}>
-          <meshStandardMaterial {...tiles()} color="#b98d7c" roughness={0.95} side={THREE.DoubleSide} shadowSide={THREE.DoubleSide} />
+  const meshes = useMemo(() => neighbourMeshes(building), [building]);
+  useEffect(() => () => Object.values(meshes).forEach((g) => g.dispose()), [meshes]);
+  const looks = [
+    [meshes.tiled, tiles(), '#b98d7c', 0.95],
+    [meshes.metal, cladding(), '#9aa3a5', 0.8],
+    [meshes.flat, sheeting(), '#b9bdb8', 0.95],
+    [meshes.plaster, plaster(), '#dcd9d1', 1],
+    [meshes.panels, cladding(), '#d6dad9', 0.95],
+  ] as const;
+  return looks.map(
+    ([geometry, skin, color, roughness], i) =>
+      geometry && (
+        <mesh key={i} geometry={geometry} castShadow receiveShadow raycast={ignore}>
+          <meshStandardMaterial {...skin} color={color} roughness={roughness} side={THREE.DoubleSide} shadowSide={THREE.DoubleSide} />
         </mesh>
-      )}
-      {wall && (
-        <mesh geometry={wall} castShadow receiveShadow raycast={ignore}>
-          <meshStandardMaterial {...plaster()} color="#dcd9d1" roughness={1} side={THREE.DoubleSide} shadowSide={THREE.DoubleSide} />
-        </mesh>
-      )}
-    </>
+      ),
   );
 }
 
