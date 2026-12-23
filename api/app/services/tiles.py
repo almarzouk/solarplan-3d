@@ -1,4 +1,4 @@
-"""Official building models on demand: the map tiles around an address come once from the open data of the state surveys.
+"""Open data of the state surveys: building models, fetched once per map tile when somebody asks for an address in it, and aerial images.
 
 The table `building_tiles` is the queue for the worker. A visitor only ever picks a point on the map; host and file name are fixed here.
 """
@@ -39,6 +39,8 @@ MAX_WAITING = 60
 PER_VISITOR = 40  # new tiles in an hour
 MAX_BYTES = 500_000_000
 MAX_SECONDS = 90
+AERIAL_M = 100.0
+AERIAL_PX = 1024
 
 
 @dataclass(frozen=True)
@@ -49,7 +51,8 @@ class Survey:
     url: str
     km: int  # edge of a tile
     corner: tuple[int, int]  # one corner of the grid
-    box: tuple[int, int, int, int]  # rough extent in kilometres: west, south, east, north
+    box: tuple[int, int, int, int]  # rough extent in kilometres: west, south, east, north; its north-west corner lies outside the state
+    town: tuple[float, float]  # a place with buildings, for the check of the source
     credit: str
     licence_url: str
     wms: str
@@ -73,19 +76,19 @@ SURVEYS = {
     for s in (
         Survey(
             "NW", "https://www.opengeodata.nrw.de/produkte/geobasis/3dg/lod2_gml/lod2_gml/LoD2_32_{e}_{n}_1_NW.gml",
-            1, (0, 0), (276, 5574, 533, 5825),
+            1, (0, 0), (276, 5574, 533, 5825), (393.6, 5793.4),
             "Geobasis NRW, dl-de/zero-2-0", "https://www.govdata.de/dl-de/zero-2-0",
             "https://www.wms.nrw.de/geobasis/wms_nw_dop", "nw_dop_rgb",
         ),
         Survey(
             "NI", "https://lod2.s3.eu-de.cloud-object-storage.appdomain.cloud/LoD2_32_{e}_{n}_1_ni.gml",
-            1, (0, 0), (340, 5680, 682, 5985),
+            1, (0, 0), (340, 5680, 682, 5985), (385.9, 5820.3),
             "© GeoBasis-DE/LGLN {year}, Daten geändert", "https://creativecommons.org/licenses/by/4.0/deed.de",
             "https://opendata.lgln.niedersachsen.de/doorman/noauth/dop_wms", "ni_dop20",
         ),
         Survey(
             "BW", "https://opengeodata.lgl-bw.de/data/lod2/LoD2_32_{e}_{n}_2_bw.zip",
-            2, (1, 0), (387, 5264, 613, 5517),
+            2, (1, 0), (387, 5264, 613, 5517), (477.6, 5473.3),
             "LGL-BW ({year}) Datenlizenz Deutschland - Namensnennung - Version 2.0, www.lgl-bw.de", "https://www.govdata.de/dl-de/by-2-0",
             "https://owsproxy.lgl-bw.de/owsproxy/ows/WMS_LGL-BW_ATKIS_DOP_20_C", "IMAGES_DOP_20_RGB",
         ),
@@ -251,3 +254,44 @@ def _gml(file: IO[bytes], url: str) -> Iterator[IO[bytes]]:
         for i in parts:
             with z.open(i) as part:
                 yield part
+
+
+# ---------------------------------------------------------------- aerial images, and whether the sources still answer
+
+
+def aerial(survey: Survey, x: float, y: float) -> bytes:
+    """Image of 100 by 100 m around a point (UTM metres), grid north on top."""
+    h = AERIAL_M / 2
+    params: dict[str, str | int] = {
+        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": survey.layer, "STYLES": "", "CRS": lod2.UTM,
+        "BBOX": f"{x - h},{y - h},{x + h},{y + h}", "WIDTH": AERIAL_PX, "HEIGHT": AERIAL_PX, "FORMAT": "image/jpeg",
+    }  # fmt: skip
+    r = httpx.get(survey.wms, params=params, timeout=12)
+    r.raise_for_status()
+    if not r.headers.get("content-type", "").startswith("image/jpeg") or len(r.content) > 3_000_000:
+        raise ValueError("not an image")
+    return r.content
+
+
+def check(survey: Survey) -> bool:
+    """Ask a survey for a tile it has, for one it cannot have and for an aerial image."""
+    west, _, _, north = survey.box
+    town, sea = survey.tile(*survey.town), survey.tile(west, north)
+    start = time.monotonic()
+    try:
+        here, nowhere = _read(town or ""), _read(sea or "")
+        image = aerial(survey, survey.town[0] * 1000, survey.town[1] * 1000)
+    except Exception:
+        log.exception("%s does not answer as expected", survey.state)
+        return False
+    log.info(
+        "%s: %s buildings in %s, aerial image %s KB, %.1f s",
+        town,
+        len(here or []),
+        survey.state,
+        len(image) // 1000,
+        time.monotonic() - start,
+    )
+    if nowhere is not None:
+        log.error("%s should not exist", sea)
+    return bool(here) and nowhere is None

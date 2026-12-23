@@ -1,0 +1,26 @@
+name: Survey samples
+
+on:
+  push:
+    branches: [probe]
+
+permissions:
+  contents: read
+
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: api
+    env:
+      DATABASE_URL: postgresql+psycopg://unused@localhost/unused
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen --no-dev
+      - run: uv run --no-dev solarctl sources
+        continue-on-error: true
+      - run: uv run --no-dev python probe/facts.py
