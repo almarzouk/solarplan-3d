@@ -21,6 +21,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen --no-dev
-      - run: uv run --no-dev solarctl sources
-        continue-on-error: true
-      - run: uv run --no-dev python probe/facts.py
+      - run: uv run --no-dev python probe/more.py
