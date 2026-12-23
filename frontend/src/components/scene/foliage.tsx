@@ -5,6 +5,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Tree, Vec2 } from '@/lib/types';
+import { matt } from './sky';
 import { leaves, random } from './textures';
 
 type Sprig = { at: THREE.Vector3; out: THREE.Vector3; size: number; tone: number };
@@ -87,12 +88,13 @@ const shrub = () => (small ??= crownGeometry(130, 41));
 
 /** Leaves are seen from both sides but must not flip their normals, or half of the crown would look dark. */
 const steady = (s: { fragmentShader: string }) => {
+  matt(s);
   s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
 };
 function Leaves({ geometry, color, castShadow = true, ...p }: { geometry: THREE.BufferGeometry; color: string; castShadow?: boolean; scale?: number; rotation?: [number, number, number]; position?: [number, number, number] }) {
   return (
     <mesh geometry={geometry} castShadow={castShadow} receiveShadow {...p}>
-      <meshStandardMaterial map={leaves()} alphaTest={0.42} vertexColors side={THREE.DoubleSide} color={color} roughness={0.78} envMapIntensity={0.75} onBeforeCompile={steady} />
+      <meshLambertMaterial map={leaves()} alphaTest={0.42} vertexColors side={THREE.DoubleSide} color={color} onBeforeCompile={steady} />
     </mesh>
   );
 }
@@ -109,17 +111,17 @@ export const TreeMesh = memo(function TreeMesh({ tree, selected, onPointerDown }
     <group position={[tree.x, tree.y, 0]} onPointerDown={onPointerDown}>
       <mesh position={[0, 0, stem / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[girth * 0.62, girth * 1.25, stem, 10]} />
-        <meshStandardMaterial color="#6d6456" roughness={1} />
+        <meshLambertMaterial color="#6d6456" />
       </mesh>
       {branches.map(({ a, from }) => (
         <mesh key={a} position={[Math.cos(a) * r * 0.24, Math.sin(a) * r * 0.24, from + r * 0.24]} rotation={new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a), Math.sin(a), 1).normalize()))} castShadow>
           <cylinderGeometry args={[girth * 0.25, girth * 0.5, r * 0.7, 6]} />
-          <meshStandardMaterial color="#6d6456" roughness={1} />
+          <meshLambertMaterial color="#6d6456" />
         </mesh>
       ))}
       <mesh position={[0, 0, stem - r * 0.1]} scale={[r * 0.66, r * 0.66, r * 0.8]} castShadow>
         <icosahedronGeometry args={[1, 2]} />
-        <meshStandardMaterial color="#33501f" roughness={1} envMapIntensity={0.4} />
+        <meshLambertMaterial color="#33501f" />
       </mesh>
       <Leaves geometry={crowns()[kind % 3]} position={[0, 0, stem]} scale={r} rotation={[0, 0, kind]} color={GREENS[kind % 3]} />
       {selected && (
@@ -139,7 +141,7 @@ export function Hedge({ from, to, height = 1.3, depth = 0.8 }: { from: [number, 
     <group position={[(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 0]} rotation={[0, 0, Math.atan2(to[1] - from[1], to[0] - from[0])]}>
       <mesh position={[0, 0, height / 2]} castShadow>
         <boxGeometry args={[length - 0.1, depth - 0.1, height]} />
-        <meshStandardMaterial color="#2f4a20" roughness={1} />
+        <meshLambertMaterial color="#2f4a20" />
       </mesh>
       <Leaves geometry={geometry} color="#5f8a3a" />
     </group>
@@ -151,7 +153,7 @@ export function Shrub({ at, r, color = '#6c9440' }: { at: [number, number]; r: n
     <group position={[at[0], at[1], r * 0.72]}>
       <mesh scale={r * 0.72}>
         <icosahedronGeometry args={[1, 1]} />
-        <meshStandardMaterial color="#334c22" roughness={1} />
+        <meshLambertMaterial color="#334c22" />
       </mesh>
       <Leaves geometry={shrub()} scale={r} rotation={[0, 0, at[0] * 3]} color={color} />
     </group>
@@ -197,7 +199,7 @@ export const Woods = memo(function Woods() {
   }, [trees]);
   return (
     <instancedMesh ref={mesh} args={[shrub(), undefined, trees.length]} raycast={() => null} frustumCulled={false}>
-      <meshStandardMaterial map={leaves()} alphaTest={0.35} vertexColors side={THREE.DoubleSide} roughness={0.9} envMapIntensity={0.7} onBeforeCompile={steady} />
+      <meshLambertMaterial map={leaves()} alphaTest={0.35} vertexColors side={THREE.DoubleSide} onBeforeCompile={steady} />
     </instancedMesh>
   );
 });

@@ -37,3 +37,15 @@ test('time and day of the sun change with the arrow keys', async ({ page }) => {
   await day.press('ArrowRight');
   await expect(day).not.toHaveValue(before);
 });
+
+test.describe('on a sharp screen without a graphics card', () => {
+  test.use({ deviceScaleFactor: 2 });
+  test('the view gives up pixels while it moves and is sharp again at rest', async ({ page }) => {
+    const ratio = () => page.locator('canvas').evaluate((c) => (c as HTMLCanvasElement).width / c.clientWidth);
+    await page.goto('/');
+    await expect.poll(ratio, { timeout: 30_000 }).toBeCloseTo(1.75, 2);
+    await page.getByRole('heading', { name: 'Haus nachbauen' }).scrollIntoViewIfNeeded();
+    await expect.poll(ratio, { timeout: 60_000, intervals: [100] }).toBeLessThan(1.2);
+    await expect.poll(ratio, { timeout: 60_000 }).toBeCloseTo(1.75, 2);
+  });
+});
