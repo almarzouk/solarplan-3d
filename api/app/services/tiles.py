@@ -283,7 +283,7 @@ def check(survey: Survey) -> bool:
     start = time.monotonic()
     try:
         here, nowhere = _read(town or ""), _read(sea or "")
-        image = aerial(survey, survey.town[0] * 1000, survey.town[1] * 1000)
+        image = aerial(survey, survey.town[0] * 1000, survey.town[1] * 1000, 240)
     except Exception:
         log.exception("%s does not answer as expected", survey.state)
         return False

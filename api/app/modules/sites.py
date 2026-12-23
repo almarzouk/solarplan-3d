@@ -60,9 +60,10 @@ def buildings(body: PlaceIn, request: Request, db: Session = Depends(get_db)) ->
 def aerial_info(b: OfficialBuilding) -> dict[str, Any]:
     """How to lay the image on the ground: grid north differs from true north by `rotation` degrees."""
     gamma, k = lod2.grid_factors(b.x, b.y)
+    size = tiles.aerial_size(b)
     return {
-        "url": f"/api/v1/designer/aerial/{b.id}",
-        "size": round(tiles.aerial_size(b) / k, 3),
+        "url": f"/api/v1/designer/aerial/{b.id}?m={size}",  # browsers keep a picture for a week, but not in another size
+        "size": round(size / k, 3),
         "rotation": round(-gamma, 4),
         "attribution": tiles.SURVEYS[b.state].note(datetime.now(UTC).year),
     }

@@ -69,6 +69,9 @@ export function SitePicker() {
     });
   const chosen = design.building.source === 'official' ? design.building.id : null;
   const items = nearby.data?.items ?? [];
+  // The map shows 92 m, or a large hall at the address from corner to corner.
+  const corners = items.filter((b) => b.distance < 5).flatMap((b) => b.footprint.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)) + 5));
+  const zoom = Math.min(150, Math.max(46, ...corners)) / 46;
 
   // A link can bring the address along, for example in a letter to a company: /planer?gebaeude=halle#adresse=Musterweg 7, 53115 Bonn
   // Behind the # it stays in the browser and out of the server's log.
@@ -141,16 +144,16 @@ export function SitePicker() {
           {items.length > 0 && (
             <>
               <p className="text-sm">{t('Klicken Sie auf Ihr Gebäude:', 'Click your building:')}</p>
-              <svg viewBox="-46 -46 92 92" className="aspect-square w-full rounded-2xl bg-[#dde6d1]" role="group" aria-label={t('Lageplan, Norden ist oben', 'Site plan, north is up')}>
+              <svg viewBox={[-46, -46, 92, 92].map((v) => v * zoom).join(' ')} className="aspect-square w-full rounded-2xl bg-[#dde6d1]" role="group" aria-label={t('Lageplan, Norden ist oben', 'Site plan, north is up')}>
                 {items.map((b, i) => (
                   <g key={b.id} role="button" tabIndex={0} aria-pressed={chosen === b.id} aria-label={label(b, i)} className="group cursor-pointer outline-none" onClick={() => pick(b)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(b); } }}>
-                    <polygon points={points(b.footprint)} strokeWidth={0.5} className="fill-white stroke-[#7d8981] group-hover:fill-sun group-focus-visible:stroke-ink group-focus-visible:[stroke-width:1.2] group-aria-pressed:fill-ink" />
+                    <polygon points={points(b.footprint)} strokeWidth={0.5 * zoom} className="fill-white stroke-[#7d8981] group-hover:fill-sun group-focus-visible:stroke-ink group-focus-visible:[stroke-width:1.2] group-aria-pressed:fill-ink" />
                     {b.roofs.map((r, k) => (
-                      <polygon key={k} points={points(r)} fill="none" stroke="#7d8981" strokeWidth={0.15} pointerEvents="none" />
+                      <polygon key={k} points={points(r)} fill="none" stroke="#7d8981" strokeWidth={0.15 * zoom} pointerEvents="none" />
                     ))}
                   </g>
                 ))}
-                <circle r={1.1} fill="#d32f2f" stroke="#fff" strokeWidth={0.4} pointerEvents="none" />
+                <circle r={1.1 * zoom} fill="#d32f2f" stroke="#fff" strokeWidth={0.4 * zoom} pointerEvents="none" />
               </svg>
               {nearby.data?.sources.map((s) => (
                 <p key={s.attribution} className="text-xs text-muted">

@@ -26,6 +26,7 @@ const EN: Record<string, string> = {
   validation_failed: 'Please check your input.',
   not_found: 'This entry was not found.',
   roof_too_large: 'The roof is larger than 10,000 m². Please plan a part of it.',
+  area_too_large: 'This roof area is too large for a suggestion. Please draw the part that shall carry modules.',
   module_retired: 'We no longer offer this module. Please choose another one.',
   busy: 'The server is busy. Please try again in a moment.',
   address_search_busy: 'The address search is busy. Please try again in a moment.',

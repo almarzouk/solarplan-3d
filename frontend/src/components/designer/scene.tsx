@@ -4,7 +4,7 @@ import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { fits, snap, sunPosition, toUv, toXyz, type Size } from '@/lib/geometry';
+import { fits, ringArea, snap, sunPosition, toUv, toXyz, type Size } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
 import { dateOf } from '@/lib/scene';
 import { dragTag, useDesigner } from '@/lib/store';
@@ -288,7 +288,9 @@ function Content({ design, building, size, color, edit, legend, bare, elevation 
   });
 
   const official = design.building.source === 'official';
-  const style: Style = official ? 'official' : design.segment;
+  // The survey does not say what a building is for. A business with a wide and low one most likely has a hall.
+  const hall = design.segment === 'business' && building.height < 15 && ringArea(building.footprint) > 400;
+  const style: Style = official && !hall ? 'official' : design.segment;
   const party = design.building.source === 'manual' ? design.building.party_edges : undefined;
 
   return (

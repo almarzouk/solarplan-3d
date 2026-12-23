@@ -217,8 +217,12 @@ def around(db: Session, x: float, y: float, radius: float) -> list[OfficialBuild
 
 
 def at(db: Session, x: float, y: float, limit: int = 40) -> list[tuple[float, OfficialBuilding]]:
-    """Buildings within 45 m of a point, nearest first."""
-    return _near(db, x, y, Point(0, 0), SEARCH_M)[:limit]
+    """Buildings within 45 m of a point, nearest first. For a hall the view reaches to its corners, up to 150 m."""
+    found = _near(db, x, y, Point(0, 0), SEARCH_M)
+    corners = max((_reach(outline(b, x, y)) for away, b in found if away < 5), default=0)
+    if corners > SEARCH_M:
+        found = _near(db, x, y, Point(0, 0), min(corners, 150))
+    return found[:limit]
 
 
 def _near(db: Session, x: float, y: float, place: BaseGeometry, within: float) -> list[tuple[float, OfficialBuilding]]:

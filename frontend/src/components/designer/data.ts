@@ -60,7 +60,7 @@ export function useRoofActions(size: Size) {
   const set = useDesigner((s) => s.set);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [message, setMessage] = useState<number | null>(null);
+  const [message, setMessage] = useState<{ placed: number; atLimit: boolean } | null>(null);
 
   const fill = useCallback(
     async (area: Area, options: FillOptions = {}) => {
@@ -75,7 +75,8 @@ export function useRoofActions(size: Size) {
           areas: got.modules.length ? [...d.areas.filter((a) => a.id !== area.id), area] : d.areas.filter((a) => a.id !== area.id),
           modules: [...d.modules.filter((m) => m.area !== area.id), ...got.modules],
         }));
-        setMessage(got.modules.length);
+        // The planner ends at 100 kWp, although a hall has room for more.
+        setMessage({ placed: got.modules.length, atLimit: got.limited && !options.max_modules && !options.target_kwh });
       } catch (e) {
         setError(e);
       } finally {
