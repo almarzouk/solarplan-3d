@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import { PencilRuler, Plus, RectangleVertical, RotateCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { num } from '@/lib/format';
-import { footprint, rectRing, type Size } from '@/lib/geometry';
+import { footprint, rectRing, ringArea, type Size } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
 import { useDesigner } from '@/lib/store';
 import type { Area, BuildingGeometry, Config, Design, Face, Vec2 } from '@/lib/types';
@@ -103,7 +103,10 @@ export function StepModules({ config, building, actions, size }: { config: Confi
         </ul>
         {actions.message !== null && !actions.busy && (
           <p role="status" className="text-sm font-medium">
-            {actions.message ? t(`${actions.message} Module platziert.`, `${actions.message} modules placed.`) : t('Auf dieser Fläche ist kein Platz für ein Modul.', 'There is no room for a module on this area.')}
+            {actions.message.placed > 0 && t(`${actions.message.placed} Module platziert. `, `${actions.message.placed} modules placed. `)}
+            {actions.message.atLimit
+              ? t('Hier passen mehr Module hin, aber dieser Rechner endet bei 100 kWp.', 'There is room for more modules, but this calculator ends at 100 kWp.')
+              : !actions.message.placed && t('Auf dieser Fläche ist kein Platz für ein Modul.', 'There is no room for a module on this area.')}
           </p>
         )}
         {!!actions.error && <ErrorNotice error={actions.error} />}
@@ -220,7 +223,7 @@ function DraftSize() {
   const { t, locale } = useI18n();
   const pts = useDesigner((s) => s.draft)?.points ?? [];
   const sides = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
-  const area = Math.abs(pts.reduce((a, p, i) => a + p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1], 0)) / 2;
+  const area = ringArea(pts);
   return (
     <p className="font-semibold">
       {t(`${pts.length} Ecken`, `${pts.length} corners`)}

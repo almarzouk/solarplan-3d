@@ -17,8 +17,6 @@ from app.schemas import AddressIn, PlaceIn
 from app.services import geocoding, lod2, tiles
 
 router = APIRouter(prefix="/designer", tags=["sites"], dependencies=[Depends(optional_user)])
-AERIAL_M = 100.0
-AERIAL_PX = 1024
 _images: OrderedDict[str, bytes] = OrderedDict()
 _lock = threading.Lock()
 _downloads = threading.BoundedSemaphore(4)
@@ -62,9 +60,10 @@ def buildings(body: PlaceIn, request: Request, db: Session = Depends(get_db)) ->
 def aerial_info(b: OfficialBuilding) -> dict[str, Any]:
     """How to lay the image on the ground: grid north differs from true north by `rotation` degrees."""
     gamma, k = lod2.grid_factors(b.x, b.y)
+    size = tiles.aerial_size(b)
     return {
-        "url": f"/api/v1/designer/aerial/{b.id}",
-        "size": round(AERIAL_M / k, 3),
+        "url": f"/api/v1/designer/aerial/{b.id}?m={size}",  # browsers keep a picture for a week, but not in another size
+        "size": round(size / k, 3),
         "rotation": round(-gamma, 4),
         "attribution": tiles.SURVEYS[b.state].note(datetime.now(UTC).year),
     }
@@ -94,17 +93,7 @@ def aerial(building_id: str, db: Session = Depends(get_db)) -> Response:
 
 
 def _fetch(b: OfficialBuilding) -> bytes:
-    survey = tiles.SURVEYS[b.state]
-    h = AERIAL_M / 2
-    params: dict[str, str | int] = {
-        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "LAYERS": survey.layer, "STYLES": "", "CRS": lod2.UTM,
-        "BBOX": f"{b.x - h},{b.y - h},{b.x + h},{b.y + h}", "WIDTH": AERIAL_PX, "HEIGHT": AERIAL_PX, "FORMAT": "image/jpeg",
-    }  # fmt: skip
     try:
-        r = httpx.get(survey.wms, params=params, timeout=12)
-        r.raise_for_status()
-    except httpx.HTTPError as e:
+        return tiles.aerial(tiles.SURVEYS[b.state], b.x, b.y, tiles.aerial_size(b))
+    except (httpx.HTTPError, ValueError) as e:
         raise AppError(503, "aerial_down", "Das Luftbild ist gerade nicht verfügbar.") from e
-    if not r.headers.get("content-type", "").startswith("image/jpeg") or len(r.content) > 3_000_000:
-        raise AppError(503, "aerial_down", "Das Luftbild ist gerade nicht verfügbar.")
-    return r.content

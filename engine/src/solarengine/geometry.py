@@ -14,6 +14,7 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.geometry.polygon import orient
 
 FLAT_BELOW_DEG = 1.0
+WALL_BELOW = 0.05  # upward part of the normal; less than that (steeper than 87 degrees) is a wall
 EPS = 1e-6
 
 
@@ -119,6 +120,8 @@ def make_face(face_id: str, polygon: np.ndarray, flat_facing: float | None = Non
     n = a / area
     if n[2] < 0:
         p, n = p[::-1], -n
+    if n[2] < WALL_BELOW:
+        raise GeometryError("vertical_face", "A vertical surface is a wall and not a roof")
     pitch = math.degrees(math.acos(min(1.0, n[2])))
     if pitch < FLAT_BELOW_DEG:
         azimuth = flat_facing if flat_facing is not None else flat_azimuth(p)
@@ -275,13 +278,14 @@ def merge_coplanar(rings: list[np.ndarray]) -> list[np.ndarray]:
         grown = True
         while grown:
             grown = False
+            plane = _plane([rings[k] for k in group])
+            n = np.array([-plane[0], -plane[1], 1.0])
+            n /= np.linalg.norm(n)
+            near = shape.buffer(0.01)
             for i in left:
-                plane = _plane([rings[k] for k in group])
-                n = np.array([-plane[0], -plane[1], 1.0])
-                n /= np.linalg.norm(n)
                 if math.degrees(math.acos(min(1.0, float(n @ normals[i])))) > MERGE_ANGLE:
                     continue
-                if shape.buffer(0.01).intersection(plans[i].boundary).length < 0.3:
+                if near.intersection(plans[i].boundary).length < 0.3:
                     continue
                 points = [rings[k] for k in [*group, i]]
                 plane = _plane(points)
@@ -340,19 +344,21 @@ def build_from_surfaces(
         p[above, 2] = np.minimum(p[above, 2], low) + rise[above] * pitch_factor + height_offset
         return p
 
-    faces = []
+    faces, steps = [], []
     for i, r in enumerate(merge_coplanar([fix(r) for r in roofs])):
         try:
             f = make_face(f"R{i + 1}", r)
-            if Polygon(f.to_uv(f.polygon)).is_valid:
-                faces.append(f)
-        except GeometryError:
+        except GeometryError as e:
+            if e.code == "vertical_face":
+                steps.append(r)  # a step between two roof areas
             continue  # slivers in the source data
+        if f.outline.is_valid:
+            faces.append(f)
     if not faces:
         raise GeometryError("no_roof", "The building model has no usable roof face")
     faces.sort(key=lambda f: (-round(f.area, 3), f.id))
     top = max(float(f.polygon[:, 2].max()) for f in faces)
-    return Building(faces, [fix(w) for w in walls], clean_footprint(footprint), (), top)
+    return Building(faces, [fix(w) for w in walls] + steps, clean_footprint(footprint), (), top)
 
 
 def box_corners(x: float, y: float, w: float, d: float, rot: float) -> np.ndarray:

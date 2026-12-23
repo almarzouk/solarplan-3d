@@ -110,12 +110,13 @@ def fill_area(body: FillIn, db: Session = Depends(get_db)) -> dict[str, Any]:
         mode=a.mode, orientation=a.orientation, tilt=a.tilt, row_gap=a.row_gap, align=a.align, max_modules=None,
         prefix=f"{a.id}-", latitude=p.location.lat, keep=others,
     )  # fmt: skip
-    layouts.ensure_size(face.area)
+    drawn = Polygon(a.polygon) if a.polygon else None
+    layouts.ensure_fill_size(min(face.area, drawn.area) if drawn else face.area)
     db.commit()  # gives the connection back while we calculate
     if not _fills.acquire(timeout=5):
         raise AppError(503, "busy", "Der Server ist gerade ausgelastet. Bitte versuchen Sie es gleich noch einmal.")
     try:
-        mods = fill(c.building, face, Polygon(a.polygon) if a.polygon else None, c.obstacles, c.module_type, c.rules, req)
+        mods = fill(c.building, face, drawn, c.obstacles, c.module_type, c.rules, req)
     except GeometryError as e:
         raise layouts.geometry_error(e) from e
     finally:

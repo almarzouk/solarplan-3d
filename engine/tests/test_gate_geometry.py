@@ -89,6 +89,17 @@ def test_invalid_buildings(points, roof, pitch, code) -> None:
     assert e.value.code == code
 
 
+def test_step_in_a_roof_is_a_wall() -> None:
+    """Surveys count the upright strip between two roof heights as roof. Nothing can be mounted on it."""
+    low = [[0, 0, 5.0], [5, 0, 5.0], [5, 8, 5.0], [0, 8, 5.0]]
+    high = [[5, 0, 5.6], [10, 0, 5.6], [10, 8, 5.6], [5, 8, 5.6]]
+    step = [[5, 0, 5.0], [5, 8, 5.0], [5, 8, 5.6], [5, 0, 5.6]]
+    b = build_from_surfaces([low, high, step], [], [(0, 0), (10, 0), (10, 8), (0, 8)])
+    assert sorted(f.area for f in b.faces) == pytest.approx([40, 40])
+    assert all(np.isfinite(f.u).all() and f.is_flat for f in b.faces)
+    assert [w.tolist() for w in b.walls] == [step]
+
+
 def test_triangulated_roof_becomes_one_face_per_slope() -> None:
     """A 10 x 8 m gable (40 degrees) cut into triangles with one corner 4 cm off."""
     from solarengine.geometry import build_from_surfaces

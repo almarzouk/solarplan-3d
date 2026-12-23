@@ -1,0 +1,29 @@
+name: Data sources
+
+# A survey may move or rename its files. This asks each one for a tile and an aerial image, after a change to the reading code or by hand.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - api/app/services/lod2.py
+      - api/app/services/tiles.py
+      - .github/workflows/sources.yml
+
+permissions:
+  contents: read
+
+jobs:
+  surveys:
+    name: Building models and aerial images of three states
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen --no-dev
+      - run: uv run --no-dev solarctl sources
+        env:
+          DATABASE_URL: postgresql+psycopg://unused@localhost/unused

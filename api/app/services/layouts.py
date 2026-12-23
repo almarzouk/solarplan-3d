@@ -20,7 +20,8 @@ from app.schemas import MAX_KWP, DesignPayload, ManualBuilding, OfficialBuilding
 
 from . import lod2
 
-MAX_ROOF_M2 = 10_000.5  # 100 by 100 metres; 100 kWp need far less, and filling a huge roof would block the server
+MAX_ROOF_M2 = 10_000.5  # 100 by 100 metres, for roofs drawn by hand; 100 kWp need far less
+MAX_FILL_M2 = 60_000  # filling takes about half a second then
 DEFAULT_RULE = SetbackRule(state="", name="Standard", edge_m=0.3, obstacle_m=0.2, party_wall_m=1.25, source="", confirmed=False)
 
 
@@ -57,6 +58,13 @@ def ring_area(points: list[tuple[float, float]]) -> float:
 def ensure_size(area: float) -> None:
     if area > MAX_ROOF_M2:
         raise AppError(422, "roof_too_large", "Das Dach ist größer als 10.000 m². Bitte planen Sie einen Teil davon.")
+
+
+def ensure_fill_size(area: float) -> None:
+    if area > MAX_FILL_M2:
+        raise AppError(
+            422, "area_too_large", "Diese Dachfläche ist zu groß für einen Vorschlag. Bitte zeichnen Sie den Bereich für die Module ein."
+        )
 
 
 def make_building(db: Session, b: ManualBuilding | OfficialBuildingIn) -> tuple[Building, list[dict[str, Any]]]:

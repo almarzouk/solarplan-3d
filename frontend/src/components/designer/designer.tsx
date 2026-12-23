@@ -239,15 +239,15 @@ export function Designer() {
               <dl className="flex min-w-0 items-end gap-3 sm:gap-8 lg:justify-between lg:gap-4">
                 <div>
                   <dt className="text-xs font-medium text-muted">{t('Module', 'Modules')}</dt>
-                  <dd className="figure-type mt-1 text-xl lg:text-[1.7rem]" data-testid="module-count">{design.modules.length}</dd>
+                  <dd className="figure-type mt-1 text-xl lg:text-[1.6rem]" data-testid="module-count">{design.modules.length}</dd>
                 </div>
                 <div>
                   <dt className="text-xs font-medium text-muted">{t('Leistung', 'Power')}</dt>
-                  <dd className="figure-type mt-1 text-xl whitespace-nowrap lg:text-[1.7rem]" data-testid="kwp">{num(kwp, locale, 2)} kWp</dd>
+                  <dd className="figure-type mt-1 text-xl whitespace-nowrap lg:text-[1.6rem]" data-testid="kwp">{num(kwp, locale, 2)} kWp</dd>
                 </div>
                 <div className="max-sm:hidden">
                   <dt className="text-xs font-medium text-muted">{t('Preis ca.', 'Price approx.')}</dt>
-                  <dd className={clsx('figure-type mt-1 text-xl whitespace-nowrap lg:text-[1.7rem]', stale && 'opacity-50')}>{check?.cost && design.modules.length ? eur(design.segment === 'home' ? check.cost.total : check.cost.net, locale) : '–'}</dd>
+                  <dd className={clsx('figure-type mt-1 text-xl whitespace-nowrap lg:text-[1.6rem]', stale && 'opacity-50')}>{check?.cost && design.modules.length ? eur(design.segment === 'home' ? check.cost.total : check.cost.net, locale) : '–'}</dd>
                 </div>
               </dl>
               <div className="flex shrink-0 gap-2">

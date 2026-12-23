@@ -1,4 +1,4 @@
-"""solarctl migrate | seed | worker | buildings LAT LON KM"""
+"""solarctl migrate | seed | worker | buildings LAT LON KM | sources"""
 
 import logging
 import sys
@@ -34,5 +34,10 @@ def main() -> None:
 
         with session_scope() as db:
             print(tiles.queue_area(db, float(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4])), "tiles for the worker")
+    elif cmd == "sources":
+        from app.services import tiles
+
+        if not all([tiles.check(s) for s in tiles.SURVEYS.values()]):
+            sys.exit(1)
     else:
         sys.exit(__doc__)

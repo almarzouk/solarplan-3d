@@ -26,6 +26,8 @@ each) limits the disk space; one visitor can ask for 40 new tiles an hour. To ha
 docker compose run --rm api solarctl buildings 52.28 7.44 4
 ```
 
+`solarctl sources` asks every survey for a map tile and an aerial image and fails if one does not answer as expected; it needs no database. The
+workflow "Data sources" runs it by hand and after a change to the reading code.
 The sources are listed in `api/app/services/tiles.py`. Another state needs one more entry there, if its models are CityGML in UTM zone 32.
 
 Health: `GET /api/health`. Memory limits are in the compose file; the worker needs the most (weather years as arrays).
