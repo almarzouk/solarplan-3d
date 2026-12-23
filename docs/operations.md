@@ -19,8 +19,9 @@ default 05:30 Europe/Berlin). Weather, calculated results and the official build
 ## Official buildings
 
 The worker fetches the map tiles (1 or 2 km) around an address from the state surveys when somebody asks for it and keeps them. After a year the next visitor
-triggers a new download: new versions are added, old ones hidden, and saved designs keep theirs. `BUILDINGS_MAX_TILES` (default 5000, about 1 MB
-each) limits the disk space; one visitor can ask for 40 new tiles an hour. To have a town ready before a presentation, queue everything within some kilometres:
+triggers a new download: new versions are added, old ones hidden, and saved designs keep theirs. While a survey is out of reach, visitors draw their building;
+the worker asks again for the missing tiles every six hours. `BUILDINGS_MAX_TILES` (default 5000, about 1 MB each) limits the disk space; one visitor can ask
+for 40 new tiles an hour. To have a town ready before a presentation, queue everything within some kilometres:
 
 ```bash
 docker compose run --rm api solarctl buildings 52.28 7.44 4

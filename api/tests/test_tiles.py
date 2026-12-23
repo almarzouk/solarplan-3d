@@ -119,6 +119,30 @@ def test_a_survey_that_does_not_answer(client, worker, monkeypatch) -> None:
     assert ask(client)["status"] == "loading"
 
 
+def test_a_survey_out_of_reach_fails_once_and_is_asked_again_later(client, worker, monkeypatch) -> None:
+    answers, corner = tiles._read, (365_950, 5_621_950)  # four tiles
+
+    def down(name: str) -> None:
+        raise httpx.ConnectTimeout("down")
+
+    ask(client, 384_569, 5_839_489)  # Meppen: another survey
+    assert ask(client, *corner)["status"] == "loading"
+    monkeypatch.setattr(tiles, "_read", down)
+    worker()
+    assert ask(client, *corner)["status"] == "unavailable"
+    assert sorted(stored().values()) == ["failed"] * 4 + ["queued"]
+
+    monkeypatch.setattr(tiles, "_read", answers)
+    assert worker() and not worker()  # Meppen
+    with session_scope() as db:
+        db.execute(update(BuildingTile).where(BuildingTile.id == "NW-366-5621").values(status="running"))  # the worker was stopped here
+    older(tiles.RETRY + timedelta(seconds=1))
+    while worker():
+        pass
+    assert stored()["NW-365-5621"] == "done" and set(stored().values()) == {"done", "absent"}
+    assert ask(client, *corner)["status"] == "ready"
+
+
 def test_one_state_out_of_order_does_not_hide_the_other(client, worker, monkeypatch) -> None:
     """In Neuenkirchen both states are asked. The buildings of North Rhine-Westphalia count even if Lower Saxony fails."""
 
