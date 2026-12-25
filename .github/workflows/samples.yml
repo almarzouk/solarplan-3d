@@ -8,16 +8,19 @@ permissions:
   contents: read
 
 jobs:
-  samples:
+  live:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
-    env:
-      DATABASE_URL: postgresql+psycopg://unused@localhost/unused
-      PYTHONPATH: .:probe
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --frozen --no-dev
-        working-directory: api
-      - run: uv run --no-dev python probe/uses.py
-        working-directory: api
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: node live/live.mjs https://solarplan.152-239-127-121.sslip.io pictures
+        env:
+          REPO: ${{ github.workspace }}/frontend
+          PLACES: '[["rheine","Klosterstraße 14, 48431 Rheine"],["lingen","Elisabethstraße 14, 49808 Lingen (Ems)"],["meppen","Markt 43, 49716 Meppen"],["bonn","Berliner Platz 2, 53111 Bonn"]]'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: pictures, retention-days: 1 }
