@@ -144,7 +144,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
             <g key={f.id}>
               <polygon
                 points={path(f.polygon.map((p): Vec2 => [p[0], p[1]]))}
-                fill={ROOF[coverOf(f, style)][on ? 1 : 0]}
+                fill={ROOF[coverOf(f, building.faces, style)][on ? 1 : 0]}
                 fillOpacity={aerial ? 0.25 : 1}
                 stroke="#fff"
                 strokeWidth={half / 250}

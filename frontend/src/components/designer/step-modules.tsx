@@ -80,7 +80,7 @@ export function StepModules({ config, building, actions, size }: { config: Confi
             return (
               <li key={f.id} className={clsx('grid gap-3 rounded-2xl bg-surface p-3', on && 'ring-2 ring-ink')}>
                 <button type="button" className="grid cursor-pointer grid-cols-[5.5rem_1fr] items-center gap-3 rounded-lg text-left" aria-pressed={on} onClick={() => set({ selection: { type: 'face', id: f.id }, tool: 'select' })}>
-                  <Plan face={f} design={design} size={size} fill={ROOF[coverOf(f, style)][0]} />
+                  <Plan face={f} design={design} size={size} fill={ROOF[coverOf(f, building.faces, style)][0]} />
                   <span>
                     <span className="block leading-snug font-bold">{name(f, f.id)}</span>
                     <span className="block text-sm text-muted">

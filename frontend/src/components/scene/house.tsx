@@ -63,7 +63,7 @@ export function House({ building, party, style, elevation = 45, finish, selected
         </mesh>
       )}
       {roofs.map(({ face, surface }) => {
-        const cover = coverOf(face, style);
+        const cover = coverOf(face, building.faces, style);
         const skin = { flat: sheeting, metal: cladding, tiles }[cover]();
         const selected = face.id === selectedFace;
         return (

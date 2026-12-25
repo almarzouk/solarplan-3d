@@ -2,7 +2,7 @@
 // Overhang, gutters, windows and doors are decoration: figures and clicks use the engine's polygons.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GENTLE, isHall, toUv, type Style } from '@/lib/geometry';
+import { GENTLE, isHall, mostlyGentle, toUv, type Style } from '@/lib/geometry';
 import type { BuildingGeometry, Face, Vec2, Vec3 } from '@/lib/types';
 
 export type Part = 'wall' | 'plinth' | 'frame' | 'glass' | 'lit' | 'door' | 'edge' | 'metal' | 'ridge';
@@ -404,15 +404,15 @@ export function neighbourMeshes(b: BuildingGeometry): Partial<Record<Surround, T
     const u = (Math.abs(n.z) > 0.9999 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1)).cross(n).normalize();
     const v = n.clone().cross(u);
     const mesh = plate(p.map((q) => new THREE.Vector2(q.dot(u), q.dot(v))), [], (q) => u.clone().multiplyScalar(q.x).addScaledVector(v, q.y).addScaledVector(n, p[0].dot(n)), n);
-    return { mesh, plan: area * Math.abs(n.z), pitch: slope(n.z) };
+    return { mesh, area: area * Math.abs(n.z), pitch: slope(n.z) };
   };
   for (const x of b.neighbours) {
     const roofs = x.roofs.map(plane);
-    const plan = (all: typeof roofs) => all.reduce((sum, r) => sum + r.plan, 0);
     const heights = [...x.roofs, ...x.walls].flatMap((r) => r.map((p) => p[2]));
-    const hall = isHall(plan(roofs), Math.max(...heights) - Math.min(...heights), x.use) && plan(roofs.filter((r) => r.pitch < GENTLE)) > plan(roofs) * 0.7;
+    const gentle = mostlyGentle(roofs);
+    const hall = gentle && isHall(roofs.reduce((sum, r) => sum + r.area, 0), Math.max(...heights) - Math.min(...heights), x.use);
     const metal = x.use ? x.use !== 'home' : hall;
-    for (const r of roofs) parts[r.pitch < 9 ? 'flat' : metal && r.pitch < GENTLE ? 'metal' : 'tiled'].push(r.mesh);
+    for (const r of roofs) parts[r.pitch < 9 ? 'flat' : metal && (gentle || r.pitch < GENTLE) ? 'metal' : 'tiled'].push(r.mesh);
     parts[hall ? 'panels' : 'plaster'].push(...x.walls.map((w) => plane(w).mesh));
   }
   return merged(parts);

@@ -150,10 +150,15 @@ export type Style = 'home' | 'business' | 'official';
 export const styleOf = (d: Design, b: BuildingGeometry): Style =>
   d.building.source === 'official' && !(d.segment === 'business' && isHall(ringArea(b.footprint), b.height, b.use)) ? 'official' : d.segment;
 
-/** Roofs of halls below this pitch, in degrees, are sheet metal. Below 9° nobody lays tiles. */
+/** Roofs of halls below this pitch, in degrees, are sheet metal, and so is a steep strip along such a roof. Below 9° nobody lays tiles. */
 export const GENTLE = 22;
+export const mostlyGentle = (roofs: { pitch: number; area: number }[]) => {
+  const area = (all: typeof roofs) => all.reduce((sum, r) => sum + r.area, 0);
+  return area(roofs.filter((r) => r.pitch < GENTLE)) > area(roofs) * 0.7;
+};
 export type Cover = 'flat' | 'metal' | 'tiles';
-export const coverOf = (f: Face, style: Style): Cover => (f.flat ? 'flat' : f.pitch < 9 || (style === 'business' && f.pitch < GENTLE) ? 'metal' : 'tiles');
+export const coverOf = (f: Face, faces: Face[], style: Style): Cover =>
+  f.flat ? 'flat' : f.pitch < 9 || (style === 'business' && (f.pitch < GENTLE || mostlyGentle(faces))) ? 'metal' : 'tiles';
 
 /** Roughly how much sun a roof gets in a German year, as a share of a flat one: half of it straight from a sun 38° up in the south, half from the whole sky. */
 const sunny = (f: Face) => Math.max(0, f.n[2] - f.n[1] * 1.28) / 2 + (1 + f.n[2]) / 4;
