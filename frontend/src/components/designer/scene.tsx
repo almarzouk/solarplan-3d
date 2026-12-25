@@ -4,12 +4,11 @@ import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { fits, isHall, ringArea, snap, sunPosition, toUv, toXyz, type Size } from '@/lib/geometry';
+import { fits, snap, styleOf, sunPosition, toUv, toXyz, type Size } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
 import { dateOf } from '@/lib/scene';
 import { dragTag, useDesigner } from '@/lib/store';
 import type { BuildingGeometry, Design, Face, Module, Vec2, Vec3 } from '@/lib/types';
-import type { Style } from '../scene/building';
 import { AerialGround } from '../scene/aerial';
 import { TreeMesh } from '../scene/foliage';
 import { Countryside, Garden } from '../scene/garden';
@@ -290,8 +289,7 @@ function Content({ design, building, size, color, edit, legend, bare, elevation 
   });
 
   const official = design.building.source === 'official';
-  const hall = design.segment === 'business' && isHall(ringArea(building.footprint), building.height, building.use);
-  const style: Style = official && !hall ? 'official' : design.segment;
+  const style = styleOf(design, building);
   const party = design.building.source === 'manual' ? design.building.party_edges : undefined;
 
   return (

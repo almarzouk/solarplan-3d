@@ -4,7 +4,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Box, BuildingGeometry, Vec2 } from '@/lib/types';
-import { doorsOf, plate, type Style } from './building';
+import type { Style } from '@/lib/geometry';
+import { doorsOf, plate } from './building';
 import { Hedge, Shrub, Woods } from './foliage';
 import { daylight, LAST, matt } from './sky';
 import { fields, gravel, lawn, paving, plaster, random } from './textures';

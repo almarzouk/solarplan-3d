@@ -106,4 +106,5 @@ test('the link for a company takes the hall and not the small office in front of
   await page.getByRole('radio', { name: 'Wohnhaus', exact: true }).check();
   await page.goto('/planer#adresse=Musterweg%207,%2053115%20Bonn');
   await expect(page.getByRole('button', { name: /^Gebäude 1:/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.unrouteAll({ behavior: 'wait' }); // the page may still be asking once more
 });

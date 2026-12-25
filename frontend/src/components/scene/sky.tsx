@@ -75,7 +75,7 @@ function skyMaterial() {
           vec3 lit = mix(horizon, vec3(1.0), 0.45 * smoothstep(0.2, 0.7, dot(horizon, vec3(0.3, 0.6, 0.1)))) + sun * (0.10 + pow(s, 8.0) * 0.25);
           c = mix(c, mix(lit, horizon, smoothstep(0.6, 0.86, n) * 0.55), cover * 0.86);
         }
-        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.45 + 0.55 * disc);
+        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.25 + 0.75 * disc);
         c = mix(c, ground, smoothstep(0.0, 0.28, -d.y));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>

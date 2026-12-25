@@ -4,9 +4,9 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { toXyz } from '@/lib/geometry';
+import { coverOf, toXyz, type Style } from '@/lib/geometry';
 import type { Box, BuildingGeometry, Face, RoofObstacle, Vec2, Vec3 } from '@/lib/types';
-import { boxGeometry, buildMeshes, GENTLE, neighbourMeshes, plate, type BuildingMeshes, type Style } from './building';
+import { boxGeometry, buildMeshes, neighbourMeshes, plate, type BuildingMeshes } from './building';
 import { bricks, cladding, plaster, room, sheeting, stripes, tiles, type Surface } from './textures';
 
 const vec = (p: Vec3) => new THREE.Vector3(...p);
@@ -15,7 +15,7 @@ const HIGHLIGHT = '#ffc400';
 
 const LOOK = {
   home: { wall: '#f1ebdf', plinth: '#a39d91', frame: '#f8f7f2', door: '#3f4a45', edge: '#ece7dc', metal: '#8a8f8f', roof: '#9d5a45', flat: '#c9ccc8' },
-  business: { wall: '#e4e7e6', plinth: '#8f9492', frame: '#3b4346', door: '#3b4346', edge: '#c3c9c9', metal: '#5e686b', roof: '#8d9698', flat: '#c4c8c5' },
+  business: { wall: '#d6dbdb', plinth: '#8f9492', frame: '#3b4346', door: '#3b4346', edge: '#c3c9c9', metal: '#5e686b', roof: '#8d9698', flat: '#c4c8c5' },
   official: { wall: '#eee9de', plinth: '#a09b91', frame: '#f8f7f2', door: '#46504b', edge: '#dcd8ce', metal: '#8b9294', roof: '#965a47', flat: '#bfc3c0' },
 };
 
@@ -63,13 +63,13 @@ export function House({ building, party, style, elevation = 45, finish, selected
         </mesh>
       )}
       {roofs.map(({ face, surface }) => {
-        const metal = face.flat || (style === 'business' && face.pitch < GENTLE) || face.pitch < 9;
-        const cover = !metal ? tiles() : face.flat ? sheeting() : cladding();
+        const cover = coverOf(face, style);
+        const skin = { flat: sheeting, metal: cladding, tiles }[cover]();
         const selected = face.id === selectedFace;
         return (
           <group key={face.id}>
             <mesh geometry={surface} castShadow receiveShadow raycast={ignore}>
-              <meshStandardMaterial key={`${metal}${face.flat}`} {...cover} color={face.flat ? look.flat : (finish?.roof ?? (metal ? LOOK.business.roof : look.roof))} emissive={selected ? HIGHLIGHT : '#000000'} emissiveIntensity={selected ? 0.2 : 0} roughness={metal ? 0.7 : 0.82} metalness={metal && !face.flat ? 0.25 : 0} shadowSide={THREE.DoubleSide} />
+              <meshStandardMaterial key={cover} {...skin} color={cover === 'flat' ? look.flat : (finish?.roof ?? (cover === 'metal' ? LOOK.business.roof : look.roof))} emissive={selected ? HIGHLIGHT : '#000000'} emissiveIntensity={selected ? 0.2 : 0} roughness={cover === 'tiles' ? 0.82 : 0.7} metalness={cover === 'metal' ? 0.25 : 0} shadowSide={THREE.DoubleSide} />
             </mesh>
             {onFace && <Target face={face} onClick={(e) => onFace(face, e)} />}
           </group>
