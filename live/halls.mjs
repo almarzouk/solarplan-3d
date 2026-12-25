@@ -16,7 +16,10 @@ for (const [name, address, w, h] of JSON.parse(process.env.HALLS)) {
     print(`${name}-1`, await p.screenshot({ type: 'jpeg', quality: 62 }));
     await p.getByLabel('Planungsschritte').getByRole('listitem').getByRole('button', { name: /^\d\s*Module/ }).click(); await p.waitForTimeout(2500);
     console.log('ROOFS', name, JSON.stringify(await p.getByRole('button', { name: /belegen$/ }).evaluateAll((l) => l.slice(0, 8).map((e) => e.getAttribute('aria-label')))));
-    print(`${name}-2`, await p.screenshot({ type: 'jpeg', quality: 62 })); await p.context().close();
+    print(`${name}-2`, await p.screenshot({ type: 'jpeg', quality: 62 }));
+    await p.getByRole('button', { name: /belegen$/ }).first().click(); await p.waitForTimeout(12000);
+    console.log('MODULES', name, await p.getByTestId('module-count').textContent());
+    print(`${name}-3`, await p.screenshot({ type: 'jpeg', quality: 80 })); await p.context().close();
   } catch (e) { console.log('!!', name, String(e.message).slice(0, 300)); console.log('TEXT', name, (await p.locator('main').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 700)); print(`${name}-x`, await p.screenshot({ type: 'jpeg', quality: 62 })); }
 }
 await b.close();
