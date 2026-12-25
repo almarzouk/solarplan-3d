@@ -21,6 +21,11 @@ jobs:
         env:
           REPO: ${{ github.workspace }}/frontend
           PLACES: '[["rheine","Klosterstraße 14, 48431 Rheine"],["lingen","Elisabethstraße 14, 49808 Lingen (Ems)"],["meppen","Markt 43, 49716 Meppen"],["bonn","Berliner Platz 2, 53111 Bonn"]]'
+      - run: node live/halls.mjs https://solarplan.152-239-127-121.sslip.io
+        if: always()
+        env:
+          REPO: ${{ github.workspace }}/frontend
+          HALLS: '[["bauhof","Am Bauhof 16, 48431 Rheine",1440,900],["emslandhallen","Lindenstraße 24a, 49809 Lingen (Ems)",1440,900],["stadthalle","Humboldtplatz 10, 48429 Rheine",390,664]]'
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures, path: pictures, retention-days: 1 }
