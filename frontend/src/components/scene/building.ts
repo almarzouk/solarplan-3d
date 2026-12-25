@@ -2,10 +2,9 @@
 // Overhang, gutters, windows and doors are decoration: figures and clicks use the engine's polygons.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { toUv } from '@/lib/geometry';
+import { GENTLE, isHall, toUv, type Style } from '@/lib/geometry';
 import type { BuildingGeometry, Face, Vec2, Vec3 } from '@/lib/types';
 
-export type Style = 'home' | 'business' | 'official';
 export type Part = 'wall' | 'plinth' | 'frame' | 'glass' | 'lit' | 'door' | 'edge' | 'metal' | 'ridge';
 type Parts = Record<Part, THREE.BufferGeometry[]>;
 
@@ -390,18 +389,33 @@ function merged<K extends string>(parts: Record<K, THREE.BufferGeometry[]>): Par
   return out;
 }
 
-/** Roofs and walls of the surroundings, joined into two meshes. */
-export function neighbourMeshes(b: BuildingGeometry): { roof?: THREE.BufferGeometry; wall?: THREE.BufferGeometry } {
+type Surround = 'tiled' | 'metal' | 'flat' | 'plaster' | 'panels';
+const slope = (up: number) => (Math.acos(Math.min(1, Math.abs(up))) * 180) / Math.PI;
+
+/** The surroundings, joined by surface. The survey knows no materials: halls get cladding, and gentle roofs are sheet metal unless people live below them. */
+export function neighbourMeshes(b: BuildingGeometry): Partial<Record<Surround, THREE.BufferGeometry>> {
+  const parts: Record<Surround, THREE.BufferGeometry[]> = { tiled: [], metal: [], flat: [], plaster: [], panels: [] };
   const plane = (poly: Vec3[]) => {
     const p = poly.map(vec);
     const n = new THREE.Vector3();
     p.forEach((a, i) => n.add(a.clone().sub(p[0]).cross(p[(i + 1) % p.length].clone().sub(p[0]))));
+    const area = n.length() / 2;
     n.normalize();
-    const u = Math.abs(n.z) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1).cross(n).normalize();
+    const u = (Math.abs(n.z) > 0.9999 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1)).cross(n).normalize();
     const v = n.clone().cross(u);
-    return plate(p.map((q) => new THREE.Vector2(q.dot(u), q.dot(v))), [], (q) => u.clone().multiplyScalar(q.x).addScaledVector(v, q.y).addScaledVector(n, p[0].dot(n)), n);
+    const mesh = plate(p.map((q) => new THREE.Vector2(q.dot(u), q.dot(v))), [], (q) => u.clone().multiplyScalar(q.x).addScaledVector(v, q.y).addScaledVector(n, p[0].dot(n)), n);
+    return { mesh, plan: area * Math.abs(n.z), pitch: slope(n.z) };
   };
-  return merged({ roof: b.neighbours.flatMap((x) => x.roofs.map(plane)), wall: b.neighbours.flatMap((x) => x.walls.map(plane)) });
+  for (const x of b.neighbours) {
+    const roofs = x.roofs.map(plane);
+    const plan = (all: typeof roofs) => all.reduce((sum, r) => sum + r.plan, 0);
+    const heights = [...x.roofs, ...x.walls].flatMap((r) => r.map((p) => p[2]));
+    const hall = isHall(plan(roofs), Math.max(...heights) - Math.min(...heights), x.use) && plan(roofs.filter((r) => r.pitch < GENTLE)) > plan(roofs) * 0.7;
+    const metal = x.use ? x.use !== 'home' : hall;
+    for (const r of roofs) parts[r.pitch < 9 ? 'flat' : metal && r.pitch < GENTLE ? 'metal' : 'tiled'].push(r.mesh);
+    parts[hall ? 'panels' : 'plaster'].push(...x.walls.map((w) => plane(w).mesh));
+  }
+  return merged(parts);
 }
 
 /** A box from the designer, seen as a plain building with a flat roof. */

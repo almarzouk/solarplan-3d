@@ -90,6 +90,15 @@ test('a free area is drawn on the roof and filled', async ({ page }) => {
   expect(Number(await count(page).textContent())).toBeLessThan(18);
 });
 
+test('the roof with the most sun is the first one offered', async ({ page }) => {
+  await page.goto('/planer');
+  await page.getByLabel('Ausrichtung des Dachs').fill('0');
+  await step(page, 'Module');
+  const fill = page.getByRole('button', { name: /belegen$/ });
+  await expect(fill).toHaveCount(2);
+  await expect(fill.first()).toHaveAccessibleName('Dachfläche R2, S, 38° belegen');
+});
+
 test('flat roof: rows facing south and east-west', async ({ page }) => {
   await page.goto('/planer');
   await page.getByRole('radio', { name: 'Flach', exact: true }).check();

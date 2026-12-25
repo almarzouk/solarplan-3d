@@ -61,14 +61,18 @@ def config(db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
-def aerial_of(db: Session, b: ManualBuilding | OfficialBuildingIn) -> dict[str, Any] | None:
-    return sites.aerial_info(lod2.get(db, b.id)) if isinstance(b, OfficialBuildingIn) else None
+def surveyed(db: Session, b: ManualBuilding | OfficialBuildingIn) -> dict[str, Any]:
+    """What only the survey knows about a building."""
+    if isinstance(b, ManualBuilding):
+        return {"aerial": None, "use": None}
+    official = lod2.get(db, b.id)
+    return {"aerial": sites.aerial_info(official), "use": official.use}
 
 
 @router.post("/geometry", dependencies=[compute])
 def geometry(body: GeometryIn, db: Session = Depends(get_db)) -> dict[str, Any]:
     building, neighbours = layouts.make_building(db, body.building)
-    return layouts.building_out(building, neighbours) | {"aerial": aerial_of(db, body.building)}
+    return layouts.building_out(building, neighbours) | surveyed(db, body.building)
 
 
 @router.post("/check", dependencies=[compute])
@@ -78,7 +82,7 @@ def check(body: DesignPayload, db: Session = Depends(get_db)) -> dict[str, Any]:
     kwp = len(c.modules) * c.module_type.watt_peak / 1000
     flat = any(m.tilt > 0.5 for m in c.modules)
     return {
-        "building": layouts.building_out(c.building, c.neighbours, c) | {"aerial": aerial_of(db, body.building)},
+        "building": layouts.building_out(c.building, c.neighbours, c) | surveyed(db, body.building),
         "violations": layouts.violations(c),
         "kwp": round(kwp, 3),
         "cost": pricing.quote_lines(pricing.active_price_list(db), body.segment, kwp, flat, body.battery_kwh) if c.modules else None,

@@ -14,20 +14,22 @@ Update: load the new images, migrate, `docker compose up -d`. Roll back: tag the
 add, with one exception: before going back behind revision 0005, run `docker compose run --rm api alembic downgrade 0004` with the newer image.
 
 The worker calculates one design at a time, fetches building models, removes expired data and, in demo mode, rebuilds all demo data every night (`DEMO_RESET_TIME`,
-default 05:30 Europe/Berlin). Weather and calculated results survive the reset.
+default 05:30 Europe/Berlin). Weather, calculated results and the official buildings survive the reset.
 
 ## Official buildings
 
 The worker fetches the map tiles (1 or 2 km) around an address from the state surveys when somebody asks for it and keeps them. After a year the next visitor
-triggers a new download: new versions are added, old ones hidden, and saved designs keep theirs. `BUILDINGS_MAX_TILES` (default 5000, about 1 MB
-each) limits the disk space; one visitor can ask for 40 new tiles an hour. To have a town ready before a presentation, queue everything within some kilometres:
+triggers a new download: new versions are added, old ones hidden, and saved designs keep theirs. While a survey is out of reach, visitors draw their building;
+the worker asks again for the missing tiles every six hours. `BUILDINGS_MAX_TILES` (default 5000, about 1 MB each) limits the disk space; one visitor can ask
+for 40 new tiles an hour. To have a town ready before a presentation, queue everything within some kilometres:
 
 ```bash
 docker compose run --rm api solarctl buildings 52.28 7.44 4
 ```
 
-`solarctl sources` asks every survey for a map tile and an aerial image and fails if one does not answer as expected; it needs no database. The
-workflow "Data sources" runs it by hand and after a change to the reading code.
+`solarctl sources` asks every survey for a map tile and an aerial image and fails if one does not answer as expected; it needs no database. Run it on
+the server after a change to the reading code. The workflow "Data sources" does the same from GitHub, whose addresses North Rhine-Westphalia does not
+always let in.
 The sources are listed in `api/app/services/tiles.py`. Another state needs one more entry there, if its models are CityGML in UTM zone 32.
 
 Health: `GET /api/health`. Memory limits are in the compose file; the worker needs the most (weather years as arrays).

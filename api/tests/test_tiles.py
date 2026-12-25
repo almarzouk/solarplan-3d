@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, select, update
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.models import BuildingTile, OfficialBuilding
+from app.seed import seeder
 from app.services import lod2, tiles
 
 SAMPLES = Path(__file__).parent / "fixtures" / "lod2"
@@ -118,6 +119,30 @@ def test_a_survey_that_does_not_answer(client, worker, monkeypatch) -> None:
     assert ask(client)["status"] == "loading"
 
 
+def test_a_survey_out_of_reach_fails_once_and_is_asked_again_later(client, worker, monkeypatch) -> None:
+    answers, corner = tiles._read, (365_950, 5_621_950)  # four tiles
+
+    def down(name: str) -> None:
+        raise httpx.ConnectTimeout("down")
+
+    ask(client, 384_569, 5_839_489)  # Meppen: another survey
+    assert ask(client, *corner)["status"] == "loading"
+    monkeypatch.setattr(tiles, "_read", down)
+    worker()
+    assert ask(client, *corner)["status"] == "unavailable"
+    assert sorted(stored().values()) == ["failed"] * 4 + ["queued"]
+
+    monkeypatch.setattr(tiles, "_read", answers)
+    assert worker() and not worker()  # Meppen
+    with session_scope() as db:
+        db.execute(update(BuildingTile).where(BuildingTile.id == "NW-366-5621").values(status="running"))  # the worker was stopped here
+    older(tiles.RETRY + timedelta(seconds=1))
+    while worker():
+        pass
+    assert stored()["NW-365-5621"] == "done" and set(stored().values()) == {"done", "absent"}
+    assert ask(client, *corner)["status"] == "ready"
+
+
 def test_one_state_out_of_order_does_not_hide_the_other(client, worker, monkeypatch) -> None:
     """In Neuenkirchen both states are asked. The buildings of North Rhine-Westphalia count even if Lower Saxony fails."""
 
@@ -159,6 +184,15 @@ def test_new_version_after_a_year_leaves_saved_designs_alone(client, worker, mon
     assert g.status_code == 200
 
 
+def test_the_nightly_reset_keeps_the_buildings(client, monkeypatch) -> None:
+    monkeypatch.setattr(seeder, "add_designs", lambda db, people: None)
+    monkeypatch.setattr(seeder, "add_orders", lambda db, people: None)
+    before = ask(client, 365_542, 5_621_985)["items"]
+    seeder.reset()
+    assert stored()["NW-365-5621"] == "done"
+    assert len(before) == 5 and ask(client, 365_542, 5_621_985)["items"] == before
+
+
 def test_failed_renewal_keeps_the_old_buildings_and_is_tried_again_soon(client, worker, monkeypatch) -> None:
     ask(client)
     worker()
@@ -194,7 +228,7 @@ def test_visitors_and_disk_have_limits(client, worker, monkeypatch) -> None:
         assert db.scalar(select(func.count()).select_from(BuildingTile)) == 3
 
 
-def add_flat(key: str, x: float, length: int, width: int, height: int = 8) -> str:
+def add_flat(key: str, x: float, length: int, width: int, height: int = 8, function: str | None = None) -> str:
     """A flat building in the middle of a Bonn tile; the numbers are metres."""
     ring = [k * 500 for k in (-length, -width, length, -width, length, width, -length, width)]
     roof = [v for i in range(0, 8, 2) for v in (ring[i], ring[i + 1], height * 1000)]
@@ -203,7 +237,9 @@ def add_flat(key: str, x: float, length: int, width: int, height: int = 8) -> st
         now = datetime.now(UTC)
         db.merge(BuildingTile(id="NW-365-5621", status="done", requested_at=now, loaded_at=now))
         db.flush()
-        db.add(OfficialBuilding(id=key * 20, tile_id="NW-365-5621", source_id=key, x=x, y=5_621_500.0, ground=50, height=height, data=data))
+        row = OfficialBuilding(id=key * 20, tile_id="NW-365-5621", source_id=key, x=x, y=5_621_500.0, ground=50, height=height, data=data)
+        row.function = function
+        db.add(row)
     return key * 20
 
 
@@ -222,6 +258,51 @@ def test_a_hall_has_neighbours_and_a_larger_picture(client) -> None:
         assert len(near) == 2  # 94 and 120 m between the middles, 4 and 35 m between the walls
         assert [tiles.aerial_size(lod2.get(db, i)) for i in (hall, tower, house)] == [240, 100, 100]
     assert len(ask(client, 365_500)["items"]) == 2  # the map reaches to the corners of the hall and shows what stands there
+
+
+def test_the_hall_behind_the_office_is_known(client) -> None:
+    add_flat("a", 365_500, 160, 60), add_flat("b", 365_585, 10, 8), add_flat("c", 365_600, 10, 8)
+    office, hall, other = ask(client, 365_586)["items"]
+    assert [round(b["distance"]) for b in (office, hall, other)] == [0, 6, 9]
+    assert [b["attached"] for b in (office, hall, other)] == [True, True, False]
+
+
+def test_buildings_for_work_belong_together(client) -> None:
+    """Office, passage, hall and the home at its other end, wall to wall in one line. A home leans against the hall but does not lead any further."""
+    work, home = "31001_2000", "31001_1000"
+    row = [("a", 365_500, 20, work), ("b", 365_515, 10, work), ("c", 365_540, 40, work), ("d", 365_565, 10, home), ("e", 365_580, 20, work)]
+    for key, x, length, function in row:
+        add_flat(key, x, length, 20, function=function)
+    items = sorted(ask(client, 365_500)["items"], key=lambda b: b["distance"])
+    assert [(b["use"], b["attached"]) for b in items] == [("work", True)] * 3
+    items = sorted(ask(client, 365_530)["items"], key=lambda b: b["footprint"][0][0])
+    assert [(b["id"][0], b["use"], b["attached"]) for b in items] == [
+        ("a", "work", True), ("b", "work", True), ("c", "work", True), ("d", "home", True), ("e", "work", False),
+    ]  # fmt: skip
+
+
+def test_the_survey_says_what_a_building_is_for(client, worker) -> None:
+    def visit(x: float, y: float) -> list[dict]:
+        ask(client, x, y)
+        while worker():
+            pass
+        return ask(client, x, y)["items"]
+
+    def uses(items: list[dict]) -> list[str]:
+        return sorted(b["use"] or "?" for b in items)
+
+    assert uses(visit(385_684.7, 5_820_488)) == ["home"] * 3 + ["work"] * 2
+    items = visit(365_542, 5_621_985)
+    assert uses(items) == ["home"] * 4 + ["work"]
+    g = client.post("/api/v1/designer/geometry", json={"building": {"source": "official", "id": items[0]["id"]}}).json()
+    assert g["use"] == items[0]["use"] and {n["use"] for n in g["neighbours"]} == {"home", "work"}
+
+    # Read before the column existed: the buildings stay the same ones, and the next download adds what they are for.
+    with session_scope() as db:
+        db.execute(update(OfficialBuilding).values(function=None))
+    older(tiles.RENEW + timedelta(days=1))
+    assert uses(ask(client, 365_542, 5_621_985)["items"]) == ["?"] * 5
+    assert visit(365_542, 5_621_985) == items
 
 
 def test_filling_a_very_large_hall(client) -> None:

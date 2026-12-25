@@ -5,9 +5,10 @@ import { MapPin, Search } from 'lucide-react';
 import { useEffect, useEffectEvent, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { num } from '@/lib/format';
+import { isHall, ringArea } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
 import { clearRoof, emptyDesign, useDesigner } from '@/lib/store';
-import type { NearbyBuilding, Vec2 } from '@/lib/types';
+import type { Design, NearbyBuilding, Vec2 } from '@/lib/types';
 import { Button, ErrorNotice, Loading, Notice, TextField } from '../ui';
 
 interface Address {
@@ -16,8 +17,8 @@ interface Address {
   lon: number;
   state: string;
   exact: boolean;
-  /** Came with a link: the building there is taken without a click. */
-  linked?: boolean;
+  /** Came with a link for a home or a company: the building there is taken without a click. */
+  linked?: Design['segment'];
 }
 interface Nearby {
   status: 'ready' | 'loading' | 'outside' | 'unavailable';
@@ -26,6 +27,7 @@ interface Nearby {
 }
 
 const points = (p: Vec2[]) => p.map(([x, y]) => `${x},${-y}`).join(' ');
+const area = (b: NearbyBuilding) => ringArea(b.footprint);
 
 /** Find the own house: address, then a click on the official building model where one is available. */
 export function SitePicker() {
@@ -69,9 +71,6 @@ export function SitePicker() {
     });
   const chosen = design.building.source === 'official' ? design.building.id : null;
   const items = nearby.data?.items ?? [];
-  // The map shows 92 m, or a large hall at the address from corner to corner.
-  const corners = items.filter((b) => b.distance < 5).flatMap((b) => b.footprint.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)) + 5));
-  const zoom = Math.min(150, Math.max(46, ...corners)) / 46;
 
   // A link can bring the address along, for example in a letter to a company: /planer?gebaeude=halle#adresse=Musterweg 7, 53115 Bonn
   // Behind the # it stays in the browser and out of the server's log.
@@ -79,6 +78,7 @@ export function SitePicker() {
     const asked = new URLSearchParams(location.hash.slice(1)).get('adresse')?.trim().slice(0, 120);
     if (!asked) return;
     history.replaceState(null, '', location.pathname + location.search);
+    setAddress(null);
     search.mutate(asked, {
       onSuccess: (found) => {
         setQuery(asked);
@@ -86,14 +86,26 @@ export function SitePicker() {
         if (!hit) return;
         const s = useDesigner.getState();
         if (s.savedAs) s.load(emptyDesign()); // a saved design stays as it is
-        choose({ ...hit, linked: true });
+        choose({ ...hit, linked: useDesigner.getState().design.segment });
       },
     });
   });
-  useEffect(() => openLink(), []);
-  const own = address?.linked ? items.find((b) => b.distance < 5) : undefined;
+  useEffect(() => {
+    const follow = () => openLink();
+    follow();
+    // Another link in the same tab only changes the part behind the #.
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  const nearest = address?.linked ? items.find((b) => b.distance < 5) : undefined;
+  // The address of a company often lies on a small office or porch in front of the hall. The link says that people work here, if the survey does not.
+  const halls = address?.linked === 'business' && nearest && area(nearest) < 400 ? items.filter((b) => b.attached && area(b) > area(nearest) && isHall(area(b), b.height, b.use ?? 'work')) : [];
+  const own = halls.sort((a, b) => area(b) - area(a))[0] ?? nearest;
   const takeOwn = useEffectEvent(() => own && pick(own));
   useEffect(() => void takeOwn(), [own?.id]);
+  // The map shows 92 m, or a large hall at the address from corner to corner.
+  const corners = items.filter((b) => b.distance < 5 || b === own).flatMap((b) => b.footprint.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)) + 5));
+  const zoom = Math.min(150, Math.max(46, ...corners)) / 46;
 
   return (
     <div className="grid gap-3">

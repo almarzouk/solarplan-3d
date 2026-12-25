@@ -4,17 +4,17 @@ import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { fits, ringArea, snap, sunPosition, toUv, toXyz, type Size } from '@/lib/geometry';
+import { fits, snap, styleOf, sunPosition, toUv, toXyz, type Size } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
 import { dateOf } from '@/lib/scene';
 import { dragTag, useDesigner } from '@/lib/store';
 import type { BuildingGeometry, Design, Face, Module, Vec2, Vec3 } from '@/lib/types';
-import type { Style } from '../scene/building';
 import { AerialGround } from '../scene/aerial';
 import { TreeMesh } from '../scene/foliage';
 import { Countryside, Garden } from '../scene/garden';
 import { BoxMesh, FaceLine, House, Neighbours, RoofObstacleMesh, type Finish } from '../scene/house';
 import { Modules } from '../scene/modules';
+import { Pace } from '../scene/pace';
 import { Rig, type Inset, type Shot } from '../scene/rig';
 import { Sky } from '../scene/sky';
 import { Credit } from './top-view';
@@ -106,6 +106,7 @@ export default function Scene({ sun, label, zoom = true, shot, inset, glide, onR
         <OrbitControls makeDefault enableZoom={zoom} enablePan={zoom} maxPolarAngle={1.5} minDistance={5} maxDistance={260} enableDamping={false} />
         <Rig radius={own} height={p.building.height} shot={view} inset={inset} glide={glide} />
         <Refresh page={!zoom} onReady={onReady} onLost={onLost} />
+        <Pace />
       </Canvas>
       {p.building.aerial && <Credit text={p.building.aerial.attribution} />}
     </div>
@@ -288,9 +289,7 @@ function Content({ design, building, size, color, edit, legend, bare, elevation 
   });
 
   const official = design.building.source === 'official';
-  // The survey does not say what a building is for. A business with a wide and low one most likely has a hall.
-  const hall = design.segment === 'business' && building.height < 15 && ringArea(building.footprint) > 400;
-  const style: Style = official && !hall ? 'official' : design.segment;
+  const style = styleOf(design, building);
   const party = design.building.source === 'manual' ? design.building.party_edges : undefined;
 
   return (

@@ -30,12 +30,17 @@ export interface OfficialBuilding {
   pitch_factor: number;
 }
 export type BuildingIn = ManualBuilding | OfficialBuilding;
+/** What a building is for, as the survey says. `other`: carports, silos and the like. */
+export type Use = 'home' | 'work' | 'public' | 'other';
 export interface NearbyBuilding {
   id: string;
   footprint: Vec2[];
   roofs: Vec2[][];
   height: number;
   distance: number;
+  /** The nearest building, the first of the list, and what belongs to it wall to wall. */
+  attached: boolean;
+  use: Use | null;
   lat: number;
   lon: number;
   state: string;
@@ -148,6 +153,7 @@ export interface Face {
 export interface Neighbour {
   roofs: Vec3[][];
   walls: Vec3[][];
+  use: Use | null;
 }
 export interface BuildingGeometry {
   faces: Face[];
@@ -156,6 +162,7 @@ export interface BuildingGeometry {
   height: number;
   neighbours: Neighbour[];
   aerial?: Aerial | null;
+  use?: Use | null;
 }
 export interface Violation {
   id: string;

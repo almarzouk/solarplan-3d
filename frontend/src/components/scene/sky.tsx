@@ -75,7 +75,7 @@ function skyMaterial() {
           vec3 lit = mix(horizon, vec3(1.0), 0.45 * smoothstep(0.2, 0.7, dot(horizon, vec3(0.3, 0.6, 0.1)))) + sun * (0.10 + pow(s, 8.0) * 0.25);
           c = mix(c, mix(lit, horizon, smoothstep(0.6, 0.86, n) * 0.55), cover * 0.86);
         }
-        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.45 + 0.55 * disc);
+        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.25 + 0.75 * disc);
         c = mix(c, ground, smoothstep(0.0, 0.28, -d.y));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
@@ -96,18 +96,47 @@ function paint(scene: THREE.Scene, material: THREE.ShaderMaterial, light: Daylig
   scene.environmentIntensity = light.sky;
 }
 
+/**
+ * three.js filters the reflections with 256 samples per pixel, which rooms with small bright lamps need. A sky without the sun's
+ * disc looks the same with 64, and a small graphics card is done in a quarter of the time. The property belongs to three.js itself:
+ * should a later version lack it, the result stays right and only takes longer.
+ */
+class SkyFilter extends THREE.PMREMGenerator {
+  private samples: THREE.ShaderMaterial | null = null;
+  get _ggxMaterial() {
+    return this.samples;
+  }
+  set _ggxMaterial(m: THREE.ShaderMaterial | null) {
+    if (m) m.fragmentShader = m.fragmentShader.replace('GGX_SAMPLES 256u', 'GGX_SAMPLES 64u').replace('+ lodBias', '+ lodBias + 1.0');
+    this.samples = m;
+  }
+}
+
 /** Turns the sky into the light from all sides and the reflections. Returns the clean-up. */
 function reflect(scene: THREE.Scene, material: THREE.ShaderMaterial, pmrem: THREE.PMREMGenerator) {
   const probe = new THREE.Scene();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), material);
   probe.add(dome);
   material.uniforms.disc.value = 0;
-  const target = pmrem.fromScene(probe, 0.02);
+  const target = pmrem.fromScene(probe);
   material.uniforms.disc.value = 1;
   dome.geometry.dispose();
   scene.environment = target.texture;
   return () => target.dispose();
 }
+
+/** Large surfaces are drawn after everything that stands in front of them, so that nothing hidden is calculated. */
+export const LAST = { lawn: 1, fields: 2, sky: 3 };
+
+/** Grass, fields and leaves use the cheap Lambert model. It lacks the bit of sky that every matt surface mirrors, most of all at a flat angle, so that is added to the colour. */
+export const matt = (shader: { fragmentShader: string }) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <normal_fragment_maps>',
+    `#include <normal_fragment_maps>
+    float low = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0);
+    diffuseColor.rgb += vec3(0.012, 0.013, 0.017) + low * vec3(0.01, 0.014, 0.045);`,
+  );
+};
 
 /** Shortest time between two pictures of the sky, in milliseconds. Filtering one for matt and glossy surfaces is a lot of work for a small graphics card. */
 const PAUSE = 200;
@@ -119,7 +148,7 @@ export function Sky({ azimuth, elevation, reach, detail }: { azimuth: number; el
   const light = useMemo(() => daylight(elevation), [elevation]);
   const dir = useMemo(() => sunDirection(azimuth, elevation), [azimuth, elevation]);
   const material = useMemo(() => skyMaterial(), []);
-  const pmrem = useMemo(() => new THREE.PMREMGenerator(gl), [gl]);
+  const pmrem = useMemo(() => new SkyFilter(gl), [gl]);
   const lamp = useRef<THREE.DirectionalLight>(null);
   const mirror = useRef<{ at: number; clear: () => void } | null>(null);
   // Reflections change slowly, so they are redrawn in steps while the sun moves.
@@ -166,7 +195,7 @@ export function Sky({ azimuth, elevation, reach, detail }: { azimuth: number; el
 
   return (
     <>
-      <mesh material={material} renderOrder={-10} frustumCulled={false}>
+      <mesh material={material} renderOrder={LAST.sky} frustumCulled={false}>
         <sphereGeometry args={[800, 48, 24]} />
       </mesh>
       <directionalLight

@@ -4,13 +4,14 @@ import clsx from 'clsx';
 import { PencilRuler, Plus, RectangleVertical, RotateCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { num } from '@/lib/format';
-import { footprint, rectRing, ringArea, type Size } from '@/lib/geometry';
+import { bySun, coverOf, footprint, rectRing, ringArea, styleOf, type Size } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
 import { useDesigner } from '@/lib/store';
 import type { Area, BuildingGeometry, Config, Design, Face, Vec2 } from '@/lib/types';
 import { Button, Check as CheckBox, Choice, ErrorNotice, NumberField, SelectField, tile } from '../ui';
 import { removeSelection, rotateSelection, type RoofActions } from './data';
 import { useFaceName } from './list-view';
+import { ROOF } from './top-view';
 
 type Goal = 'max' | 'count' | 'kwh';
 
@@ -45,6 +46,7 @@ export function StepModules({ config, building, actions, size }: { config: Confi
     void actions.fill(actions.newArea(f, { ...patch(f), polygon: draft.points }), options);
   };
   const hasFlat = building.faces.some((f) => f.flat);
+  const style = styleOf(design, building);
   const picked = selection?.type === 'module' ? selection.ids : [];
   const modules = config.catalog.filter((c) => c.kind === 'module');
 
@@ -72,13 +74,13 @@ export function StepModules({ config, building, actions, size }: { config: Confi
 
       <section className="grid gap-3" aria-label={t('Dachflächen', 'Roof areas')}>
         <ul className="grid gap-2">
-          {building.faces.map((f) => {
+          {bySun(building.faces).map((f) => {
             const n = design.modules.filter((m) => m.face === f.id).length;
             const on = selection?.type === 'face' && selection.id === f.id;
             return (
               <li key={f.id} className={clsx('grid gap-3 rounded-2xl bg-surface p-3', on && 'ring-2 ring-ink')}>
                 <button type="button" className="grid cursor-pointer grid-cols-[5.5rem_1fr] items-center gap-3 rounded-lg text-left" aria-pressed={on} onClick={() => set({ selection: { type: 'face', id: f.id }, tool: 'select' })}>
-                  <Plan face={f} design={design} size={size} />
+                  <Plan face={f} design={design} size={size} fill={ROOF[coverOf(f, style)][0]} />
                   <span>
                     <span className="block leading-snug font-bold">{name(f, f.id)}</span>
                     <span className="block text-sm text-muted">
@@ -202,13 +204,13 @@ export function StepModules({ config, building, actions, size }: { config: Confi
 }
 
 /** Small picture of a roof area with everything that lies on it. */
-function Plan({ face, design, size }: { face: Face; design: Design; size: Size }) {
+function Plan({ face, design, size, fill }: { face: Face; design: Design; size: Size; fill: string }) {
   const [xs, ys] = [face.outline.map((p) => p[0]), face.outline.map((p) => -p[1])];
   const [x, y, w, h] = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
   const points = (ring: Vec2[]) => ring.map(([a, b]) => `${a.toFixed(2)},${(-b).toFixed(2)}`).join(' ');
   return (
     <svg viewBox={`${x} ${y} ${w} ${h}`} className="h-14 w-22" aria-hidden>
-      <polygon points={points(face.outline)} fill={face.flat ? '#c3c8c3' : '#a9604a'} />
+      <polygon points={points(face.outline)} fill={fill} />
       {design.roof_obstacles.filter((o) => o.face === face.id).map((o) => (
         <polygon key={o.id} points={points(rectRing(o))} fill="#fff" />
       ))}

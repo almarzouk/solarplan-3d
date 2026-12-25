@@ -14,7 +14,8 @@ Company, products, prices and people are invented. The calculations are real and
   Flat roofs with rows facing south or east-west. A time slider moves the sun and the shadows.
 - **Real houses:** address search, then a click on the official LoD2 model with its neighbours and aerial image. Works in all of North Rhine-Westphalia,
   Lower Saxony and Baden-Württemberg: the map tiles around an address are fetched from the open data of the state surveys when somebody asks for them.
-  A link opens the planner at a building: `/planer#adresse=Musterweg 7, 53115 Bonn`, for a company `/planer?gebaeude=halle#adresse=…`.
+  A link opens the planner at a building: `/planer#adresse=Musterweg 7, 53115 Bonn`, for a company `/planer?gebaeude=halle#adresse=…`,
+  which also finds the hall behind a small office: the survey says which buildings are for work.
 - **Businesses up to 100 kWp:** opening hours or an uploaded quarter-hour meter file (CSV).
 - **Three views of one design:** 3D, from above, and a plain list that works with keyboard and screen reader.
 - **Simulation:** ten weather years from PVGIS, near shading for every module, battery, heat pump, electric car, legal feed-in limits, 20-year finances.

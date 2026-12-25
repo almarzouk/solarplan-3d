@@ -4,18 +4,19 @@
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Box, BuildingGeometry, Vec2 } from '@/lib/types';
-import { doorsOf, plate, type Style } from './building';
+import type { Style } from '@/lib/geometry';
+import { doorsOf, plate } from './building';
 import { Hedge, Shrub, Woods } from './foliage';
-import { daylight } from './sky';
+import { daylight, LAST, matt } from './sky';
 import { fields, gravel, lawn, paving, plaster, random } from './textures';
 import { Vehicle, type Kind } from './vehicles';
 
 const UP = new THREE.Vector3(0, 0, 1);
 
-function Patch({ ring, z, children }: { ring: Vec2[]; z: number; children: React.ReactNode }) {
+function Patch({ ring, z, order, children }: { ring: Vec2[]; z: number; order?: number; children: React.ReactNode }) {
   const geometry = useMemo(() => plate(ring.map((p) => new THREE.Vector2(...p)), [], (p) => new THREE.Vector3(p.x, p.y, z), UP), [ring, z]);
   return (
-    <mesh geometry={geometry} receiveShadow raycast={() => null}>
+    <mesh geometry={geometry} renderOrder={order} receiveShadow raycast={() => null}>
       {children}
     </mesh>
   );
@@ -87,8 +88,8 @@ function Lawn({ plot, doors, free }: { plot: Plot; doors: Doors; free: (p: Vec2,
   ];
   return (
     <group>
-      <Patch ring={ground} z={-0.03}>
-        <meshStandardMaterial map={lawn()} roughness={1} envMapIntensity={0.7} />
+      <Patch ring={ground} z={-0.03} order={LAST.lawn}>
+        <meshLambertMaterial map={lawn()} onBeforeCompile={matt} />
       </Patch>
       <Patch ring={strip} z={-0.012}>
         <meshStandardMaterial {...gravel()} color="#d6d1c6" roughness={1} />
@@ -132,8 +133,8 @@ function Yard({ plot, free }: { plot: Plot; free: (p: Vec2, r: number) => boolea
   const trees = useMemo(() => Array.from({ length: 9 }, (_, i) => place(-x + 1 + ((2 * x - 2) * i) / 8, -y - 3.4)), [x, y, place]);
   return (
     <group>
-      <Patch ring={grass} z={-0.035}>
-        <meshStandardMaterial map={lawn()} roughness={1} envMapIntensity={0.7} />
+      <Patch ring={grass} z={-0.035} order={LAST.lawn}>
+        <meshLambertMaterial map={lawn()} onBeforeCompile={matt} />
       </Patch>
       <Patch ring={tar} z={-0.015}>
         <meshStandardMaterial {...plaster()} color="#7d8080" roughness={0.96} />
@@ -214,6 +215,7 @@ export function Countryside({ elevation, day, open }: { elevation: number; day: 
   }, [day]);
   // Only the rapeseed in the texture has more red than green. Outside its season the shader turns it into stubble.
   const seasons = useCallback((shader: THREE.WebGLProgramParametersWithUniforms) => {
+    matt(shader);
     shader.uniforms.bloom = bloom.current;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float bloom;')
@@ -221,9 +223,9 @@ export function Countryside({ elevation, day, open }: { elevation: number; day: 
   }, []);
   return (
     <group>
-      <mesh receiveShadow position={[0, 0, -0.07]} raycast={() => null}>
+      <mesh receiveShadow renderOrder={LAST.fields} position={[0, 0, -0.07]} raycast={() => null}>
         <circleGeometry args={[600, 72]} />
-        <meshStandardMaterial map={open ? fields() : null} color={open ? '#ffffff' : '#9aa889'} roughness={1} envMapIntensity={0.8} onBeforeCompile={seasons} />
+        <meshLambertMaterial map={open ? fields() : null} color={open ? '#ffffff' : '#9aa889'} onBeforeCompile={seasons} />
       </mesh>
       <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 24]} raycast={() => null}>
         <cylinderGeometry args={[520, 520, 62, 72, 1, true]} />

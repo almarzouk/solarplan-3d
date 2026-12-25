@@ -18,7 +18,7 @@ Browser ── Caddy ─┬─ /api/*  → api (FastAPI) ──┐
   waits a few seconds while the worker fetches the tiles around the address; for everybody after that they are in the database. `building_tiles` is both the list of
   what is there and the queue. The browser only sends a point, so nobody can make the server call another address. If a survey does not answer,
   the visitor draws the building instead of waiting. This runs in a thread of its own, so a slow survey never holds up a calculation.
-- **Official buildings never change.** The id of a building is a hash of its content. New data adds rows; designs keep the building they were
+- **Official buildings never change.** The id of a building is a hash of its shape. New data adds rows; designs keep the building they were
   made with. A design cannot pair a building with the weather of another place.
 
 ## Rules live in the backend

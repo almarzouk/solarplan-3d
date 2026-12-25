@@ -26,7 +26,7 @@ from app.services import simulations
 from . import reference
 
 log = logging.getLogger("seed")
-KEEP = {"alembic_version", "weather_datasets", "simulation_cache", "official_buildings", "geocode_cache"}
+KEEP = {"alembic_version", "weather_datasets", "simulation_cache", "official_buildings", "building_tiles", "geocode_cache"}
 
 FIRST = [
     "Anna",
@@ -137,7 +137,8 @@ BUSINESSES = [
 def reset() -> None:
     with session_scope() as db:
         tables = [t for t in db.scalars(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")) if t not in KEEP]
-        db.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " RESTART IDENTITY CASCADE"))
+        # Without CASCADE, so that it fails instead of emptying a table to keep that points to one of these.
+        db.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " RESTART IDENTITY"))
         add_reference(db)
         people = add_people(db)
         db.commit()

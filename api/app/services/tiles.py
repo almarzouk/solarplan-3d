@@ -34,6 +34,7 @@ log = logging.getLogger("tiles")
 Status = Literal["ready", "loading", "outside", "unavailable"]
 MARGIN_KM = 0.12  # the own building stands up to 45 m from the address, its neighbours up to 60 m further
 PATIENCE = timedelta(minutes=2)  # a visitor waits no longer than this, and a failed tile no shorter
+RETRY = timedelta(hours=6)  # then the worker asks again without a visitor
 RENEW = timedelta(days=365)
 MAX_WAITING = 60
 PER_VISITOR = 40  # new tiles in an hour
@@ -131,9 +132,11 @@ def queue_area(db: Session, lat: float, lon: float, km: int) -> int:
     x, y = lod2.utm(lat, lon)
     steps = range(-km * 1000, km * 1000 + 1, 1000)
     names = {n for dx in steps for dy in steps for n in around(x + dx, y + dy)}
-    new = sorted(names - _known(db, names).keys())
+    known, now = _known(db, names), datetime.now(UTC)
+    waiting = {n for n, t in known.items() if t.status in ("queued", "running")}
+    new = sorted(n for n in names - waiting if n not in known or _due(known[n], now))
     if new:
-        _queue(db, new, datetime.now(UTC) - PATIENCE)  # nobody waits for these, so visitors come first
+        _queue(db, new, now - PATIENCE)  # nobody waits for these, so visitors come first
     return len(new)
 
 
@@ -166,15 +169,23 @@ def _queue(db: Session, names: list[str], now: datetime) -> None:
 
 
 def work(db: Session) -> bool:
-    """Fetch the tile that was asked for last: who has waited for minutes has gone on without it. False when none waits."""
+    """Fetch the tile that was asked for last: who has waited for minutes has gone on without it. False when none waits.
+
+    Failed tiles come up again after some hours, so that a visitor who comes back after an outage finds the buildings. So do those that were
+    running when the worker was stopped.
+    """
     name = db.execute(
         text(
             """
             UPDATE building_tiles SET status = 'running'
-            WHERE id = (SELECT id FROM building_tiles WHERE status = 'queued' ORDER BY requested_at DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
+            WHERE id = (
+                SELECT id FROM building_tiles WHERE status = 'queued' OR (status IN ('failed', 'running') AND requested_at < :retry)
+                ORDER BY requested_at DESC LIMIT 1 FOR UPDATE SKIP LOCKED
+            )
             RETURNING id
             """
-        )
+        ),
+        {"retry": datetime.now(UTC) - RETRY},
     ).scalar()
     db.commit()
     if name is None:
@@ -185,19 +196,25 @@ def work(db: Session) -> bool:
 
 def load(db: Session, name: str) -> None:
     """Store the buildings of one tile. A survey that does not answer gets a second try; then the tile has to wait."""
-    start = time.monotonic()
-    done: dict[str, Any] = {"status": "failed"}
+    start, t = time.monotonic(), BuildingTile
+    error: Exception | None = None
     for _ in range(2):
         try:
             rows = _read(name)
-        except Exception:  # whatever is wrong with one file must not stop the queue
+        except Exception as e:  # whatever is wrong with one file must not stop the queue
             log.warning("tile %s could not be read", name, exc_info=True)
+            error = e
             continue
-        done = {"status": "absent" if rows is None else "done", "loaded_at": datetime.now(UTC)}
         _store(db, name, rows or [])
+        db.execute(update(t).where(t.id == name).values(status="absent" if rows is None else "done", loaded_at=datetime.now(UTC)))
         log.info("tile %s: %s buildings in %.1f s", name, len(rows or []), time.monotonic() - start)
         break
-    db.execute(update(BuildingTile).where(BuildingTile.id == name).values(done))
+    else:
+        failed = t.id == name
+        if isinstance(error, httpx.ConnectError | httpx.ConnectTimeout):
+            # The whole survey is out of reach: who waits for other tiles of it shall hear that now, not after a try for each.
+            failed |= t.id.startswith(name[:2]) & (t.status == "queued")
+        db.execute(update(t).where(failed).values(status="failed", requested_at=datetime.now(UTC)))
     db.commit()
 
 
@@ -207,7 +224,7 @@ def _store(db: Session, name: str, rows: list[dict[str, Any]]) -> None:
     db.execute(update(b).where(b.tile_id == name, b.active).values(active=False))
     for part in batched(rows, 500):
         stmt = insert(b).values([r | {"tile_id": name, "active": True} for r in part])
-        db.execute(stmt.on_conflict_do_update(index_elements=["id"], set_={"active": True}))
+        db.execute(stmt.on_conflict_do_update(index_elements=["id"], set_={"active": True, "function": stmt.excluded.function}))
 
 
 def _read(name: str) -> list[dict[str, Any]] | None:
@@ -230,7 +247,7 @@ def _download(url: str, file: IO[bytes]) -> bool:
             file.write(sample.read_bytes())
         return sample.exists()
     end = time.monotonic() + MAX_SECONDS
-    with httpx.stream("GET", url, timeout=httpx.Timeout(15, connect=8)) as r:
+    with httpx.stream("GET", url, timeout=httpx.Timeout(15, connect=5)) as r:
         if r.status_code == 404:
             return False
         r.raise_for_status()

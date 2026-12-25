@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.models import OfficialBuilding
+from app.models import OfficialBuilding, Use
 
 UTM = "EPSG:25832"
 BLDG = "{http://www.opengis.net/citygml/building/1.0}"
@@ -34,6 +34,7 @@ SEARCH_M = 45.0
 HALF_M = 100.0  # from the middle of the largest hall to its corner
 NEIGHBOUR_M = 60.0  # from wall to wall
 MAX_NEIGHBOURS = 40
+TOUCH_M = 0.25  # neighbouring walls differ by some centimetres in the survey
 
 
 # ---------------------------------------------------------------- reading the official files
@@ -146,6 +147,7 @@ def _building(el: Any) -> dict[str, Any] | None:
         "ground": round(z0, 3),
         "height": round(max(float(r[:, 2].max()) for r in roofs) - z0, 3),
         "data": data,
+        "function": (el.findtext(f"{BLDG}function") or "").strip()[:12] or None,
     }
 
 
@@ -195,6 +197,7 @@ class Shape:
     roofs: list[np.ndarray]
     walls: list[np.ndarray]
     footprint: np.ndarray
+    use: Use | None
 
 
 def shape(b: OfficialBuilding, origin: tuple[float, float, float] | None = None) -> Shape:
@@ -207,7 +210,7 @@ def shape(b: OfficialBuilding, origin: tuple[float, float, float] | None = None)
         return true_north(np.array(v, float).reshape(-1, 3) / 1000 + move, ox, oy)
 
     foot = true_north(np.array(d["f"], float).reshape(-1, 2) / 1000 + move[:2], ox, oy)
-    return Shape([ring(r) for r in d["r"]], [ring(w) for w in d["w"]], foot)
+    return Shape([ring(r) for r in d["r"]], [ring(w) for w in d["w"]], foot, b.use)
 
 
 def around(db: Session, x: float, y: float, radius: float) -> list[OfficialBuilding]:
@@ -236,6 +239,22 @@ def outline(b: OfficialBuilding, x: float, y: float) -> Polygon:
     return Polygon(np.array(json.loads(zlib.decompress(b.data))["f"], float).reshape(-1, 2) / 1000 + (b.x - x, b.y - y))
 
 
+def premises(found: list[tuple[float, OfficialBuilding]], x: float, y: float) -> set[str]:
+    """The first building and what leans against it. Buildings for work also count through each other: an office, its passage and the hall."""
+    plans = {b.id: outline(b, x, y) for _, b in found}
+    use = {b.id: b.use for _, b in found}
+    first = next(iter(plans), None)
+    out, todo = {first} if first else set(), [first] if first else []
+    while todo:
+        here = todo.pop()
+        for i, plan in plans.items():
+            if i not in out and (here == first or use[i] == "work") and plan.distance(plans[here]) < TOUCH_M:
+                out.add(i)
+                if use[i] == "work":
+                    todo.append(i)
+    return out
+
+
 def reach(b: OfficialBuilding) -> float:
     """From the middle of a building to its farthest corner."""
     return _reach(outline(b, b.x, b.y))
@@ -253,8 +272,8 @@ def get(db: Session, building_id: str) -> OfficialBuilding:
 
 
 def party_edges(footprint: np.ndarray, others: list[np.ndarray]) -> tuple[int, ...]:
-    """Edges where another building touches: at least a third of the edge lies within 25 cm of it."""
-    near = [p for p in (Polygon(o).buffer(0) for o in others) if p.distance(Polygon(footprint).buffer(0)) < 0.25]
+    """Edges where another building touches: at least a third of the edge lies close to it."""
+    near = [p for p in (Polygon(o).buffer(0) for o in others) if p.distance(Polygon(footprint).buffer(0)) < TOUCH_M]
     if not near:
         return ()
     out = []
@@ -263,7 +282,7 @@ def party_edges(footprint: np.ndarray, others: list[np.ndarray]) -> tuple[int, .
         if line.length < 0.5:
             continue
         pts = [Point(line.interpolate(t, normalized=True)) for t in np.linspace(0.05, 0.95, 19)]
-        if sum(any(p.distance(q) < 0.25 for p in near) for q in pts) >= 7:
+        if sum(any(p.distance(q) < TOUCH_M for p in near) for q in pts) >= 7:
             out.append(i)
     return tuple(out)
 

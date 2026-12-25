@@ -3,7 +3,7 @@
 import { Minus, Plus } from 'lucide-react';
 import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { num } from '@/lib/format';
-import { fits, footprint, planToUv, rectRing, round2, snap, toXyz, type Size } from '@/lib/geometry';
+import { coverOf, fits, footprint, planToUv, rectRing, round2, snap, styleOf, toXyz, type Cover, type Size } from '@/lib/geometry';
 import { useI18n } from '@/lib/i18n';
 import { clearRoof, dragTag, useDesigner } from '@/lib/store';
 import type { BuildingGeometry, Design, Face, Module, Vec2 } from '@/lib/types';
@@ -21,6 +21,9 @@ interface Props {
   onFace: (f: Face, uv: Vec2) => void;
 }
 type Drag = { kind: 'modules' | 'roof_obstacle' | 'tree' | 'box' | 'corner' | 'pan'; ids: string[]; face?: Face; from: Vec2; before: { id: string; x: number; y: number }[]; tag: string; view?: Vec2 };
+
+/** Roof colours, plain and selected. */
+export const ROOF: Record<Cover, [string, string]> = { flat: ['#c3c8c3', '#dcd7c2'], metal: ['#8d9698', '#b5b19c'], tiles: ['#a9604a', '#c77f62'] };
 
 const path = (pts: Vec2[]) => pts.map(([x, y]) => `${x.toFixed(3)},${(-y).toFixed(3)}`).join(' ');
 
@@ -46,6 +49,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
     [building.footprint.length, design.trees.length, design.boxes.length, building.aerial?.url, design.building.source === 'manual' && design.building.azimuth],
   );
   const half = reach / zoom;
+  const style = styleOf(design, building);
   const plan = (f: Face, p: Vec2): Vec2 => {
     const q = toXyz(f, p[0], p[1]);
     return [q[0], q[1]];
@@ -140,7 +144,7 @@ export function TopView({ design, building, size, clearance, color, editOutline,
             <g key={f.id}>
               <polygon
                 points={path(f.polygon.map((p): Vec2 => [p[0], p[1]]))}
-                fill={f.flat ? (on ? '#dcd7c2' : '#c3c8c3') : on ? '#c77f62' : '#a9604a'}
+                fill={ROOF[coverOf(f, style)][on ? 1 : 0]}
                 fillOpacity={aerial ? 0.25 : 1}
                 stroke="#fff"
                 strokeWidth={half / 250}

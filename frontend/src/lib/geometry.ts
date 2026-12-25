@@ -1,5 +1,5 @@
 // Small helpers for drawing and dragging. The API decides what is valid; this only gives instant feedback.
-import type { Face, Module, RoofObstacle, Vec2, Vec3 } from './types';
+import type { BuildingGeometry, Design, Face, Module, RoofObstacle, Use, Vec2, Vec3 } from './types';
 
 const rad = Math.PI / 180;
 
@@ -141,6 +141,27 @@ export function rectangle(length: number, width: number, azimuth: number): Vec2[
 export const round2 = (v: number) => Math.round(v * 100) / 100;
 
 export const ringArea = (p: Vec2[]) => Math.abs(p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0)) / 2;
+
+/** A low building for work of more than 200 m² is a hall. Where the survey does not say what a building is for, only a wide one counts. */
+export const isHall = (area: number, height: number, use?: Use | null) => height < 15 && (use ? use === 'work' && area > 200 : area > 400);
+
+/** How a building is drawn: a home, a hall, or a plain house as the survey shows it. */
+export type Style = 'home' | 'business' | 'official';
+export const styleOf = (d: Design, b: BuildingGeometry): Style =>
+  d.building.source === 'official' && !(d.segment === 'business' && isHall(ringArea(b.footprint), b.height, b.use)) ? 'official' : d.segment;
+
+/** Roofs of halls below this pitch, in degrees, are sheet metal. Below 9° nobody lays tiles. */
+export const GENTLE = 22;
+export type Cover = 'flat' | 'metal' | 'tiles';
+export const coverOf = (f: Face, style: Style): Cover => (f.flat ? 'flat' : f.pitch < 9 || (style === 'business' && f.pitch < GENTLE) ? 'metal' : 'tiles');
+
+/** Roughly how much sun a roof gets in a German year, as a share of a flat one: half of it straight from a sun 38° up in the south, half from the whole sky. */
+const sunny = (f: Face) => Math.max(0, f.n[2] - f.n[1] * 1.28) / 2 + (1 + f.n[2]) / 4;
+/** The roof that brings the most comes first. For lists only: yields come from the calculation. */
+export const bySun = (faces: Face[]) => {
+  const worth = (f: Face) => sunny(f) * (f.usable_area ?? f.area);
+  return [...faces].sort((a, b) => worth(b) - worth(a));
+};
 
 /** Length along the eave and width of a rectangle, or null for other shapes. */
 export function rectangleSize(p: Vec2[]): [number, number] | null {
