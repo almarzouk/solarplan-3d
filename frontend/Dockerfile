@@ -14,6 +14,8 @@ RUN npm run build
 
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3880 HOSTNAME=0.0.0.0
+# Idle connections stay open longer than Caddy keeps them (2 minutes). Otherwise one closes just as Caddy uses it, and the visitor gets a 502.
+ENV KEEP_ALIVE_TIMEOUT=150000
 WORKDIR /app
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static

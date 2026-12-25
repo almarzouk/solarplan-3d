@@ -103,7 +103,7 @@ export default function Scene({ sun, label, zoom = true, shot, inset, glide, onR
           {p.edit && <North r={own + 3.5} />}
           {children}
         </group>
-        <OrbitControls makeDefault enableZoom={zoom} enablePan={zoom} maxPolarAngle={1.5} minDistance={5} maxDistance={260} enableDamping={false} />
+        <OrbitControls makeDefault enableZoom={zoom} enablePan={zoom} maxPolarAngle={1.5} minDistance={5} maxDistance={Math.max(260, own * 6)} enableDamping={false} />
         <Rig radius={own} height={p.building.height} shot={view} inset={inset} glide={glide} />
         <Refresh page={!zoom} onReady={onReady} onLost={onLost} />
         <Pace />

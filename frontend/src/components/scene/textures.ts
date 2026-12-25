@@ -136,7 +136,7 @@ export const cladding = once((): Surface => {
   const [w, h, metres]: [number, number, [number, number]] = [512, 4, [4, 1]];
   const height = new Float32Array(w * h);
   const rib = (x: number) => Math.min(1, Math.max(0, 3 * Math.abs(((x / w) * 20) % 1 - 0.5) - 0.35));
-  const sheet = (x: number) => [0.97, 1, 0.94, 0.985][Math.floor((x / w) * 4)] * (((x / w) * 4) % 1 < 0.03 ? 0.8 : 1);
+  const sheet = (x: number) => [0.98, 1, 0.96, 0.99][Math.floor((x / w) * 4)] * (((x / w) * 4) % 1 < 0.03 ? 0.8 : 1);
   for (let i = 0; i < height.length; i++) height[i] = rib(i % w);
   return { map: shades([w, h], (x) => { const v = (212 + 40 * rib(x)) * sheet(x); return [v, v, v]; }, metres), normalMap: normals(height, w, h, 5, metres) };
 });

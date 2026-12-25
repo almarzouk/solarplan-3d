@@ -1,7 +1,7 @@
 'use client';
 
 // Sky, sunlight and haze for a given position of the sun. World axes here: x east, y up, z south.
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { clouds } from './textures';
@@ -92,7 +92,7 @@ function paint(scene: THREE.Scene, material: THREE.ShaderMaterial, light: Daylig
   u.sun.value.copy(light.sun);
   u.ground.value.set('#8b8a68').lerp(light.horizon, 0.15).multiplyScalar(0.2 + 0.2 * light.direct);
   u.sunDir.value.copy(dir);
-  scene.fog = new THREE.Fog(haze(light), 70, 640);
+  scene.fog = new THREE.Fog(haze(light));
   scene.environmentIntensity = light.sky;
 }
 
@@ -182,6 +182,13 @@ export function Sky({ azimuth, elevation, reach, detail }: { azimuth: number; el
     c.far = reach * 5;
     c.updateProjectionMatrix();
   }, [reach]);
+
+  // The haze begins behind the building, also where a large hall keeps the camera far away.
+  useFrame(({ camera, scene }) => {
+    const fog = scene.fog as THREE.Fog;
+    fog.near = Math.max(70, camera.position.length() * 1.2);
+    fog.far = fog.near + 570;
+  });
 
   useEffect(
     () => () => {
